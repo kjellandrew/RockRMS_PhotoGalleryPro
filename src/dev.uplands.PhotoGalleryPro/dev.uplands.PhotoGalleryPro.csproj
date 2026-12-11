@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>dev.uplands.PhotoGalleryPro</AssemblyName>
+    <RootNamespace>dev.uplands.PhotoGalleryPro</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <Version>0.1.0</Version>
+    <Company>dev_uplands</Company>
+    <Product>Photo Gallery Pro for Rock RMS</Product>
+    <!-- Rock and its dependencies are already in RockWeb/bin; never copy them to the output -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <RockLib>$(MSBuildThisFileDirectory)..\..\lib\rock\</RockLib>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Lets the .NET SDK build .NET Framework 4.7.2 code on macOS -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Web" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.ComponentModel.DataAnnotations" />
+    <Reference Include="Rock"><HintPath>$(RockLib)Rock.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Rock.Rest"><HintPath>$(RockLib)Rock.Rest.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Rock.Common"><HintPath>$(RockLib)Rock.Common.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Rock.Enums"><HintPath>$(RockLib)Rock.Enums.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Rock.ViewModels"><HintPath>$(RockLib)Rock.ViewModels.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Rock.Lava.Shared"><HintPath>$(RockLib)Rock.Lava.Shared.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="EntityFramework"><HintPath>$(RockLib)EntityFramework.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Web.Http"><HintPath>$(RockLib)System.Web.Http.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(RockLib)Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Quartz"><HintPath>$(RockLib)Quartz.dll</HintPath><Private>false</Private></Reference>
+    <!-- ImageSharp 2.1.x ships with Rock; the plugin uses Rock's copy -->
+    <Reference Include="SixLabors.ImageSharp"><HintPath>$(RockLib)SixLabors.ImageSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Memory"><HintPath>$(RockLib)System.Memory.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Buffers"><HintPath>$(RockLib)System.Buffers.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Numerics.Vectors"><HintPath>$(RockLib)System.Numerics.Vectors.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Runtime.CompilerServices.Unsafe"><HintPath>$(RockLib)System.Runtime.CompilerServices.Unsafe.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+</Project>

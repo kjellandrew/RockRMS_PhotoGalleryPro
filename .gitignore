@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+
+# Rock assemblies copied from the dev server (scripts/fetch-rock-refs.sh)
+lib/
+
+# Local notes for Claude Code
+CLAUDE.md
+
+# macOS / editors
+.DS_Store
+._*
+.vs/
+.vscode/
+.idea/
+*.user
