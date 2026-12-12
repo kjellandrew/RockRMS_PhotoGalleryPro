@@ -1,0 +1,207 @@
+{%- comment -%}
+    PHOTO SHORTCODE (photogallery): the public gallery. Every usable photo (or
+    those matching the filters) in three layouts (Bento, Grid, Filmstrip), with
+    search by keyword or audience, a rating filter and a download button.
+    The shortcode's markup includes this file; it needs the Sql command.
+    Styles: photogallery.css. Behaviour: photogallery.js.
+
+    How it works
+      One query sends each photo's details to the page as JSON (data-photos).
+      The script filters, lays out and pages through them in the browser, so
+      search and the rating filter are instant. Tiles use the photo's
+      thumbnail (512 px) and the mid-res copy at 960; the filmstrip stage the
+      mid-res copy at 1600. Download: the mid-res copy (the original when it
+      is 3840 px or smaller). The URL keeps the choices (?q=…&rating=…&view=…).
+      Only processed photos not marked Public No are shown, newest first.
+
+    Parameters
+      title         heading (default: the page's title); showtitle false hides it
+      view          bento (default), grid or filmstrip: the first layout
+      theme         dark (default) or light
+      download      true (default) or false
+      keyword, keywordmatch, audience, rating: limit the gallery to these photos
+      class         extra classes
+{%- endcomment -%}
+{{ '/Plugins/dev_uplands/PhotoGalleryPro/photogallery.css' | AddCssLink:true }}
+{{ '/Plugins/dev_uplands/PhotoGalleryPro/photogallery.js' | AddScriptLink:true }}
+{%- assign pgKeyword = keyword | Trim | Remove:"'" | Downcase | Default:'' -%}
+{%- assign pgMatch = keywordmatch | Trim | Downcase -%}
+{%- if pgMatch != 'all' %}{% assign pgMatch = 'any' %}{% endif -%}
+{%- assign pgAudience = audience | Trim | Remove:"'" | Downcase | Default:'' -%}
+{%- assign pgRating = rating | AsInteger | Default:0 -%}
+{%- if pgRating < 0 or pgRating > 5 %}{% assign pgRating = 0 %}{% endif -%}
+
+{%- sql keyword:'x{{ pgKeyword }}' keywordmatch:'{{ pgMatch }}' audience:'x{{ pgAudience }}' rating:'{{ pgRating }}' -%}
+-- Photo Gallery Pro's file types and attributes (fixed Guids from the plugin's migrations)
+DECLARE @FileTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '83deab58-3e98-430b-ad2a-90b8fbe0c3ff');
+DECLARE @ResizedTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '1fb2d8d9-8015-4adc-931b-54c770b70c35');
+DECLARE @KeywordsAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '7c782469-e9e8-4fb9-898c-53aefdb141bb');
+DECLARE @AudienceAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'f03feefa-1f4e-4d2a-9b6d-3f0e25aa5cde');
+DECLARE @RatingAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '61e567bd-760f-4464-b84d-83d4e3c885c0');
+DECLARE @PublicAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '2b975e68-9aa5-46be-a2fe-c43a3cc18c22');
+DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '03523789-e61d-4a53-92e6-f9d08e8f4c8e');
+DECLARE @MidAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'e05e356d-f369-4659-8c30-31b6d93a236f');
+DECLARE @KeywordTypeId int = (SELECT TOP 1 TRY_CAST(Value AS int) FROM AttributeQualifier WHERE AttributeId = @KeywordsAttributeId AND [Key] = 'definedtype');
+DECLARE @AudienceTypeId int = (SELECT TOP 1 TRY_CAST(Value AS int) FROM AttributeQualifier WHERE AttributeId = @AudienceAttributeId AND [Key] = 'definedtype');
+
+DECLARE @KeywordList nvarchar(max) = SUBSTRING(@keyword, 2, 4000);
+DECLARE @AudienceList nvarchar(max) = SUBSTRING(@audience, 2, 4000);
+DECLARE @MinRating int = ISNULL(TRY_CAST(@rating AS int), 0);
+
+-- The chosen keywords and audiences as Guids; a name that isn't a value becomes '#none' (matches nothing)
+DECLARE @GalleryKw TABLE (g varchar(40));
+INSERT @GalleryKw
+SELECT DISTINCT LOWER(COALESCE(CAST(TRY_CAST(t.v AS uniqueidentifier) AS varchar(36)), CAST(dv.Guid AS varchar(36)), '#none'))
+FROM (SELECT LTRIM(RTRIM(value)) AS v FROM STRING_SPLIT(@KeywordList, ',')) t
+LEFT JOIN DefinedValue dv ON TRY_CAST(t.v AS uniqueidentifier) IS NULL
+     AND dv.DefinedTypeId = @KeywordTypeId AND LOWER(REPLACE(dv.Value, '''', '')) = t.v
+WHERE t.v <> '';
+DECLARE @GalleryAud TABLE (g varchar(40));
+INSERT @GalleryAud
+SELECT DISTINCT LOWER(COALESCE(CAST(TRY_CAST(t.v AS uniqueidentifier) AS varchar(36)), CAST(dv.Guid AS varchar(36)), '#none'))
+FROM (SELECT LTRIM(RTRIM(value)) AS v FROM STRING_SPLIT(@AudienceList, ',')) t
+LEFT JOIN DefinedValue dv ON TRY_CAST(t.v AS uniqueidentifier) IS NULL
+     AND dv.DefinedTypeId = @AudienceTypeId AND LOWER(REPLACE(dv.Value, '''', '')) = t.v
+WHERE t.v <> '';
+DECLARE @KwCount int = (SELECT COUNT(*) FROM @GalleryKw);
+DECLARE @AudCount int = (SELECT COUNT(*) FROM @GalleryAud);
+
+SELECT LOWER(CAST(img.Guid AS varchar(36))) AS ImageGuid, img.Version AS ImageVersion,
+       ISNULL(img.Width, 0) AS Width, ISNULL(img.Height, 0) AS Height,
+       LOWER(CAST(th.Guid AS varchar(36))) AS ThumbGuid, FORMAT(th.ModifiedDateTime, 'yyyyMMddHHmmss') AS ThumbVersion,
+       ISNULL(th.Width, 0) AS ThumbWidth,
+       r.Rating, bf.Description,
+       -- The download's name: the original's name with the copy's extension
+       CASE WHEN CHARINDEX('.', ISNULL(bf.FileName, '')) > 1
+            THEN LEFT(bf.FileName, LEN(bf.FileName) - CHARINDEX('.', REVERSE(bf.FileName)))
+            ELSE ISNULL(NULLIF(bf.FileName, ''), 'photo') END
+         + CASE WHEN CHARINDEX('.', ISNULL(img.FileName, '')) > 0 THEN RIGHT(img.FileName, CHARINDEX('.', REVERSE(img.FileName))) ELSE '.jpg' END AS DownloadName,
+       ISNULL(STUFF((
+           SELECT '|' + dv.Value FROM DefinedValue dv
+           WHERE dv.DefinedTypeId = @KeywordTypeId
+             AND ',' + LOWER(ISNULL(kw.Value, '')) + ',' LIKE '%,' + LOWER(CAST(dv.Guid AS varchar(36))) + ',%'
+           ORDER BY dv.Value
+           FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, ''), '') AS Keywords,
+       ISNULL(STUFF((
+           SELECT '|' + dv.Value FROM DefinedValue dv
+           WHERE dv.DefinedTypeId = @AudienceTypeId
+             AND ',' + LOWER(ISNULL(aud.Value, '')) + ',' LIKE '%,' + LOWER(CAST(dv.Guid AS varchar(36))) + ',%'
+           ORDER BY dv.Value
+           FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, ''), '') AS Audiences
+FROM BinaryFile bf
+INNER JOIN AttributeValue thv ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = bf.Id
+INNER JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @ResizedTypeId
+LEFT JOIN AttributeValue mdv ON mdv.AttributeId = @MidAttributeId AND mdv.EntityId = bf.Id
+LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueidentifier) AND md.BinaryFileTypeId = @ResizedTypeId
+LEFT JOIN AttributeValue kw ON kw.AttributeId = @KeywordsAttributeId AND kw.EntityId = bf.Id
+LEFT JOIN AttributeValue aud ON aud.AttributeId = @AudienceAttributeId AND aud.EntityId = bf.Id
+LEFT JOIN AttributeValue rt ON rt.AttributeId = @RatingAttributeId AND rt.EntityId = bf.Id
+LEFT JOIN AttributeValue pub ON pub.AttributeId = @PublicAttributeId AND pub.EntityId = bf.Id
+CROSS APPLY (SELECT ISNULL(CAST(TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) AS int), 0) AS Rating) r
+CROSS APPLY (
+    SELECT CASE WHEN md.Id IS NOT NULL THEN md.Guid ELSE bf.Guid END AS Guid,
+           CASE WHEN md.Id IS NOT NULL THEN md.FileName ELSE bf.FileName END AS FileName,
+           FORMAT(CASE WHEN md.Id IS NOT NULL THEN md.ModifiedDateTime ELSE bf.ModifiedDateTime END, 'yyyyMMddHHmmss') AS Version,
+           CASE WHEN md.Id IS NOT NULL THEN md.Width ELSE bf.Width END AS Width,
+           CASE WHEN md.Id IS NOT NULL THEN md.Height ELSE bf.Height END AS Height
+) img
+WHERE bf.BinaryFileTypeId = @FileTypeId
+  AND bf.IsTemporary = 0
+  AND LOWER(LTRIM(RTRIM(ISNULL(pub.Value, '')))) NOT IN ('false', 'no', 'f', 'n', '0')
+  AND (@AudCount = 0 OR EXISTS (
+       SELECT 1 FROM @GalleryAud a WHERE ',' + LOWER(ISNULL(aud.Value, '')) + ',' LIKE '%,' + a.g + ',%'))
+  AND (@KwCount = 0
+       OR (@keywordmatch = 'any' AND EXISTS (
+           SELECT 1 FROM @GalleryKw k WHERE ',' + LOWER(ISNULL(kw.Value, '')) + ',' LIKE '%,' + k.g + ',%'))
+       OR (@keywordmatch = 'all' AND NOT EXISTS (
+           SELECT 1 FROM @GalleryKw k WHERE ',' + LOWER(ISNULL(kw.Value, '')) + ',' NOT LIKE '%,' + k.g + ',%')))
+  AND (@MinRating = 0 OR r.Rating >= @MinRating)
+ORDER BY bf.CreatedDateTime DESC, bf.Id DESC;
+{%- endsql -%}
+{%- assign photoCount = results | Size -%}
+{%- comment -%} One row per photo: [image guid, version, width, height, thumb guid, thumb version, thumb width, rating, description, keywords, audiences, download name]; names joined with | {%- endcomment -%}
+{%- capture photoJson -%}
+[{%- for row in results -%}{%- unless forloop.first %},{% endunless -%}
+["{{ row.ImageGuid }}","{{ row.ImageVersion }}",{{ row.Width | AsInteger | Default:0 }},{{ row.Height | AsInteger | Default:0 }},"{{ row.ThumbGuid }}","{{ row.ThumbVersion }}",{{ row.ThumbWidth | AsInteger | Default:0 }},{{ row.Rating | AsInteger | Default:0 }},{{ row.Description | Default:'' | ToJSON }},{{ row.Keywords | Default:'' | ToJSON }},{{ row.Audiences | Default:'' | ToJSON }},{{ row.DownloadName | Default:'photo.jpg' | ToJSON }}]
+{%- endfor -%}]
+{%- endcapture -%}
+{%- assign pgTitle = title | Trim | Default:CurrentPage.PageTitle | Default:'Photo Gallery' -%}
+{%- assign pgShowTitle = showtitle | Default:'true' | AsBoolean -%}
+{%- assign pgView = view | Trim | Downcase -%}
+{%- if pgView != 'grid' and pgView != 'filmstrip' %}{% assign pgView = 'bento' %}{% endif -%}
+{%- assign pgTheme = theme | Trim | Downcase -%}
+{%- if pgTheme != 'light' %}{% assign pgTheme = 'dark' %}{% endif -%}
+{%- assign pgDownload = download | Default:'true' | AsBoolean -%}
+{%- assign pgClass = class | Trim -%}
+{%- assign pgId = 'pgp-gallery-' | Append:pgTitle | ToCssClass -%}
+<section class="pgp-gallery pgp-gallery--{{ pgTheme }}{% if pgClass != '' %} {{ pgClass | Escape }}{% endif %}" data-pgp-gallery data-view-default="{{ pgView }}" data-download="{% if pgDownload %}true{% else %}false{% endif %}" data-photos="{{ photoJson | Escape }}"{% if pgShowTitle %} aria-labelledby="{{ pgId }}-title"{% else %} aria-label="{{ pgTitle | Escape }}"{% endif %}>
+  <div class="pgp-gallery__head">
+    <div class="pgp-gallery__intro">
+      {%- if pgShowTitle %}
+      <h2 class="pgp-gallery__title" id="{{ pgId }}-title">{{ pgTitle | Escape }}</h2>
+      {%- endif %}
+      <p class="pgp-gallery__count" data-pg-count aria-live="polite">{{ photoCount | Format:'#,##0' }} photos</p>
+    </div>
+    <div class="pgp-gallery__tools">
+      <div class="pgp-gallery__search" role="search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <label class="pgp-gallery__sr" for="{{ pgId }}-q">Search by keyword or audience</label>
+        <input type="search" id="{{ pgId }}-q" list="{{ pgId }}-tags" placeholder="Keyword or audience" autocomplete="off" enterkeyhint="search" data-pg-q>
+        <datalist id="{{ pgId }}-tags" data-pg-tags></datalist>
+      </div>
+      <div class="pgp-gallery__rating">
+        <label class="pgp-gallery__sr" for="{{ pgId }}-rating">Rating</label>
+        <select id="{{ pgId }}-rating" data-pg-rating>
+          <option value="">Any rating</option>
+          <option value="5">5 stars</option>
+          <option value="4">4 stars &amp; up</option>
+          <option value="3">3 stars &amp; up</option>
+          <option value="2">2 stars &amp; up</option>
+          <option value="1">1 star &amp; up</option>
+        </select>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </div>
+      <div class="pgp-gallery__views" role="group" aria-label="Layout" data-pg-views data-active="{{ pgView }}">
+        <button type="button" class="pgp-gallery__view" data-view="bento" aria-pressed="false">Bento</button>
+        <button type="button" class="pgp-gallery__view" data-view="grid" aria-pressed="false">Grid</button>
+        <button type="button" class="pgp-gallery__view" data-view="filmstrip" aria-pressed="false">Filmstrip</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="pgp-gallery__body" data-pg-body data-view="{{ pgView }}">
+    <div class="pgp-gallery__stage" data-pg-stage hidden>
+      <div class="pgp-gallery__frame">
+        <img class="pgp-gallery__lqip" alt="" aria-hidden="true" data-pg-stage-lqip>
+        <img class="pgp-gallery__img" alt="" decoding="async" data-pg-stage-img>
+        <button type="button" class="pgp-gallery__step pgp-gallery__step--prev" data-pg-step="-1" aria-label="Previous photo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button type="button" class="pgp-gallery__step pgp-gallery__step--next" data-pg-step="1" aria-label="Next photo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="pgp-gallery__caption">
+        <div class="pgp-gallery__caption-text">
+          <p class="pgp-gallery__desc" data-pg-desc></p>
+          <ul class="pgp-gallery__tags" data-pg-stage-tags aria-label="Keywords and audiences"></ul>
+        </div>
+        {%- if pgDownload %}
+        <a class="btn btn-primary btn-sm pgp-gallery__stage-download" href="#" download data-pg-stage-download>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Download
+        </a>
+        {%- endif %}
+      </div>
+    </div>
+
+    <div class="pgp-gallery__items" data-pg-items></div>
+    <div class="pgp-gallery__more" data-pg-more hidden><span></span><span></span><span></span></div>
+
+    <div class="pgp-gallery__empty" data-pg-empty hidden>
+      <p>No photos match.</p>
+      <button type="button" class="btn btn-default btn-sm pgp-gallery__reset" data-pg-reset>Show all photos</button>
+    </div>
+    <noscript><p class="pgp-gallery__empty">The gallery needs JavaScript turned on.</p></noscript>
+  </div>
+</section>

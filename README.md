@@ -10,7 +10,7 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 - Downloads in several sizes, each logged as an interaction
 - Soft delete with recovery until Rock's cleanup job purges the file
 - **Insert from Photo Gallery Pro** in Rock's HTML editor
-- Lava shortcodes for a photo, a bento grid and a banner
+- Lava shortcodes for a photo, a bento grid, a banner and a public gallery page
 - A setup page with a checklist, a storage test and a role picker
 
 Requires Rock v19 (built against 19.8.1, runs on 19.9) and Rock's **Azure Blob Storage** file storage provider. Uses the ImageSharp library that ships with Rock; no other assemblies are installed.
@@ -46,7 +46,7 @@ Copying the DLL restarts Rock. On start, Rock runs the plugin's migrations, whic
 - Page **Photo Gallery Pro** under **Admin Tools → Installed Plugins**, route `/admin/plugins/photo-gallery-pro` (the setup page)
 - Job **Photo Gallery Pro: Process Photos**, every 2 minutes
 - An HTML Content block in the internal site's Header zone (site level) that loads `picker.js`
-- Lava shortcodes `photo`, `photobento` and `photobanner` (a tag another shortcode already uses is skipped; the checklist says so)
+- Lava shortcodes `photo`, `photobento`, `photobanner` and `photogallery` (a tag another shortcode already uses is skipped; the checklist says so)
 
 Pages are ordinary pages: move, rename or re-secure them in Rock as you like. A route that another page already uses is skipped.
 
@@ -113,14 +113,17 @@ Each picks from processed photos that are not marked *Public: No*, at random on 
 | `{[ photo guid:'…' width:'1200' height:'800' ]}` | One photo, by Guid or at random from the filters. `width`/`height` with `fit` crop or fit, or `layout` `square`, `wide`, `ultrawide`, `square-left`, `square-right` (floated beside the text) |
 | `{[ photobento count:'4' keyword:'worship' ]}` | 3, 4 or 6 photos in a bento grid; wide photos go to the wide slots; `flip:'true'` mirrors it |
 | `{[ photobanner title:'Join our team' buttontext:'See jobs' buttonlink:'/jobs' guid:'…' ]}` | A photo with `eyebrow`, `title`, `text` and a button over a dark wash; without `guid` or a filter, a plain dark card |
+| `{[ photogallery ]}` | The public gallery: bento, grid and filmstrip layouts, search by keyword or audience, a rating filter, downloads (the mid-res copy). `title`, `showtitle`, `view`, `theme` (`dark` or `light`), `download`. Put it in a full-width zone, one per page |
 
-Filters on all three: `keyword` (names or Guids, comma-separated), `keywordmatch` (`any` or `all`), `audience`, `rating` (lowest stars). Every shortcode takes `class` for extra classes.
+Filters on all four (on `photogallery` they limit which photos it shows): `keyword` (names or Guids, comma-separated), `keywordmatch` (`any` or `all`), `audience`, `rating` (lowest stars). Every shortcode takes `class` for extra classes.
 
 Styles come from `shortcodes.css` (classes start with `pgp-`). Restyle them from your theme with custom properties: `--pgp-radius`, `--pgp-gap`, `--pgp-space`, `--pgp-placeholder`, `--pgp-banner-height`, `--pgp-banner-bg`, `--pgp-banner-color`, `--pgp-accent`. The banner's button also has Bootstrap's `btn btn-primary`.
 
+The gallery has its own `photogallery.css` and `photogallery.js` (classes start with `pgp-gallery`), with properties `--pgp-gallery-bg`, `--pgp-gallery-color`, `--pgp-gallery-muted`, `--pgp-gallery-line`, `--pgp-gallery-control`, `--pgp-gallery-tile`, `--pgp-gallery-gap`, `--pgp-gallery-radius`, `--pgp-accent`, `--pgp-accent-text` and `--pgp-scroll-offset` (room for a fixed site header). It doesn't change the page around it; to darken the whole page behind a dark gallery add `body:has(.pgp-gallery--dark) { background: … }` to your theme.
+
 ## Removing the plugin
 
-Rock has no uninstall for a plugin copied in by hand. Delete the DLL from `bin` and the `Plugins/dev_uplands/PhotoGalleryPro` folder, then remove in Rock what you no longer want: the gallery page under Intranet → Tools, the setup page under Installed Plugins, the download page, the picker's Header block, the three shortcodes, the Lava Application, the job, and the File Types (after deleting their photos).
+Rock has no uninstall for a plugin copied in by hand. Delete the DLL from `bin` and the `Plugins/dev_uplands/PhotoGalleryPro` folder, then remove in Rock what you no longer want: the gallery page under Intranet → Tools, the setup page under Installed Plugins, the download page, the picker's Header block, the four shortcodes, the Lava Application, the job, and the File Types (after deleting their photos).
 
 ## Build
 

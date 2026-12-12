@@ -1,0 +1,373 @@
+/*
+ * Photo Gallery Pro: the public gallery (the photogallery Lava shortcode,
+ * shortcode-gallery.lava; behaviour in photogallery.js). Loaded by the shortcode
+ * with AddCssLink. Classes start with pgp-gallery.
+ *
+ * Layouts: bento (sets of mixed tile sizes: big, tall, single), grid (even
+ * squares) and filmstrip (a large stage over a sideways strip of thumbnails).
+ * Each tile shows a soft shimmer, then a tiny blurred copy, then fades the photo in.
+ *
+ * Theme it with these custom properties (theme:'dark' and theme:'light' set them):
+ *   --pgp-gallery-bg       background                    --pgp-gallery-color   text
+ *   --pgp-gallery-muted    secondary text                --pgp-gallery-line    control borders
+ *   --pgp-gallery-control  control backgrounds           --pgp-gallery-tile    tile placeholder
+ *   --pgp-gallery-gap      space between tiles           --pgp-gallery-radius  tile corners (6px)
+ *   --pgp-accent           focus rings, active thumbnail, tag tint (#4f8cff)
+ *   --pgp-accent-text      text on the accent (#fff)
+ *   --pgp-scroll-offset    room left for a fixed site header when it scrolls to the stage (80px)
+ * Your theme may also darken the whole page behind a dark gallery, e.g.
+ *   body:has(.pgp-gallery--dark) { background: #161816; }
+ */
+
+.pgp-gallery--dark {
+  --pgp-gallery-bg: #161816;
+  --pgp-gallery-color: #f4f2ee;
+  --pgp-gallery-muted: rgb(244 242 238 / 0.66);
+  --pgp-gallery-line: rgb(255 255 255 / 0.16);
+  --pgp-gallery-control: rgb(255 255 255 / 0.08);
+  --pgp-gallery-tile: rgb(255 255 255 / 0.06);
+  --pgp-gallery-shine: rgb(255 255 255 / 0.11);
+}
+.pgp-gallery--light {
+  --pgp-gallery-bg: #fff;
+  --pgp-gallery-color: #1d1f21;
+  --pgp-gallery-muted: #5f6368;
+  --pgp-gallery-line: rgb(0 0 0 / 0.14);
+  --pgp-gallery-control: rgb(0 0 0 / 0.03);
+  --pgp-gallery-tile: rgb(0 0 0 / 0.06);
+  --pgp-gallery-shine: rgb(0 0 0 / 0.1);
+}
+.pgp-gallery {
+  --pgp-gallery-gap-default: clamp(4px, 0.6vw, 8px);
+  min-height: 70vh;
+  padding: clamp(1.5rem, 4vw, 3rem) clamp(1rem, 3vw, 2.5rem) clamp(3rem, 6vw, 5rem);
+  background: var(--pgp-gallery-bg);
+  color: var(--pgp-gallery-color);
+}
+.pgp-gallery [hidden] { display: none !important; }
+.pgp-gallery__sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Head: title + count, then the tools (beside it from tablet up) */
+.pgp-gallery__head {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+  gap: 1.5rem 2rem;
+  margin-bottom: clamp(1.25rem, 3vw, 2rem);
+}
+.pgp-gallery__title { margin: 0; color: inherit; }
+.pgp-gallery__count { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--pgp-gallery-muted); }
+.pgp-gallery__tools {
+  flex: 1 1 auto;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  gap: 0.75rem;
+}
+@media (max-width: 767px) {
+  .pgp-gallery__head { align-items: stretch; }
+  .pgp-gallery__tools { width: 100%; justify-content: stretch; }
+  .pgp-gallery__rating { flex: 1 1 auto; }
+  .pgp-gallery__rating select { width: 100%; }
+  .pgp-gallery__views { flex: 1 1 260px; }
+  .pgp-gallery__search { flex: 1 1 100%; max-width: none; }
+}
+
+/* Search: a pill */
+.pgp-gallery__search {
+  display: flex; align-items: center; gap: 0.5rem;
+  flex: 1 1 260px;
+  max-width: 420px;
+  padding: 0 0.5rem 0 1rem;
+  border: 1px solid var(--pgp-gallery-line);
+  border-radius: 999px;
+  background: var(--pgp-gallery-control);
+  color: var(--pgp-gallery-muted);
+  transition: border-color 0.2s ease-out, box-shadow 0.2s ease-out;
+}
+.pgp-gallery__search:focus-within { border-color: var(--pgp-accent, #4f8cff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pgp-accent, #4f8cff) 35%, transparent); }
+.pgp-gallery__search svg { flex: 0 0 auto; }
+.pgp-gallery__search input {
+  flex: 1; min-width: 0; width: 0;
+  height: auto; margin: 0; padding: 0.625rem 0.25rem;
+  border: 0; border-radius: 0; box-shadow: none;
+  background: transparent;
+  color: var(--pgp-gallery-color);
+  font: inherit; font-size: 1rem;   /* 16px: iOS won't zoom on focus */
+  appearance: none;
+}
+.pgp-gallery__search input:focus { outline: 0; }
+.pgp-gallery__search input::placeholder { color: var(--pgp-gallery-muted); opacity: 0.8; }
+.pgp-gallery--dark .pgp-gallery__search input::-webkit-search-cancel-button { filter: invert(1); }
+
+/* Rating: a pill select with its own chevron */
+.pgp-gallery__rating { position: relative; display: flex; align-items: center; }
+.pgp-gallery__rating select {
+  height: auto; margin: 0;
+  padding: 0.625rem 2.25rem 0.625rem 1rem;
+  border: 1px solid var(--pgp-gallery-line);
+  border-radius: 999px;
+  background: var(--pgp-gallery-control);
+  color: var(--pgp-gallery-color);
+  font: inherit; font-size: 0.875rem; font-weight: 600;
+  appearance: none;
+  cursor: pointer;
+}
+.pgp-gallery__rating select:focus-visible { outline: 0; border-color: var(--pgp-accent, #4f8cff); }
+.pgp-gallery__rating option { color: #1d1f21; background: #fff; }
+.pgp-gallery__rating svg { position: absolute; right: 0.875rem; pointer-events: none; color: var(--pgp-gallery-muted); }
+
+/* Layout: a sliding pill, three options */
+.pgp-gallery__views {
+  position: relative; isolation: isolate;
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--pgp-gallery-control);
+  box-shadow: inset 0 0 0 1px var(--pgp-gallery-line);
+}
+.pgp-gallery__views::before {
+  content: "";
+  position: absolute; z-index: -1;
+  top: 3px; bottom: 3px; left: 3px;
+  width: calc((100% - 6px) / 3);
+  border-radius: 999px;
+  background: var(--pgp-gallery-color);
+  transition: transform 0.35s ease-out;
+}
+.pgp-gallery__views[data-active="grid"]::before { transform: translateX(100%); }
+.pgp-gallery__views[data-active="filmstrip"]::before { transform: translateX(200%); }
+.pgp-gallery__view {
+  padding: 0.5rem 0.9rem;
+  border: 0; border-radius: 999px;
+  background: transparent;
+  font: inherit; font-size: 0.75rem; font-weight: 700;
+  color: var(--pgp-gallery-muted);
+  cursor: pointer;
+  transition: color 0.2s ease-out;
+}
+.pgp-gallery__view:hover { color: var(--pgp-gallery-color); }
+.pgp-gallery__view[aria-pressed="true"] { color: var(--pgp-gallery-bg); }
+.pgp-gallery__view:focus-visible { outline: 2px solid var(--pgp-accent, #4f8cff); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .pgp-gallery__views::before { transition: none; } }
+
+/* Tiles (every layout): the shimmer, the blurred copy, then the photo */
+.pgp-gallery__items { display: grid; gap: var(--pgp-gallery-gap, var(--pgp-gallery-gap-default)); }
+.pgp-gallery__tile {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--pgp-gallery-radius, 6px);
+  background: linear-gradient(100deg, var(--pgp-gallery-tile) 30%, var(--pgp-gallery-shine) 50%, var(--pgp-gallery-tile) 70%) 0 0 / 300% 100%;
+  animation: pgp-gallery-shimmer 1.6s linear infinite;
+}
+.pgp-gallery__tile.is-loaded { animation: none; background: var(--pgp-gallery-tile); }
+@keyframes pgp-gallery-shimmer { to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { .pgp-gallery__tile { animation: none; } }
+
+.pgp-gallery__open {
+  display: block; position: relative;
+  width: 100%; height: 100%;
+  margin: 0; padding: 0; border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.pgp-gallery__open:focus-visible { outline: 3px solid var(--pgp-accent, #4f8cff); outline-offset: -3px; }
+
+/* The blurred copy and the photo, stacked, both covering the tile */
+:is(.pgp-gallery__tile, .pgp-gallery__frame) .pgp-gallery__lqip,
+:is(.pgp-gallery__tile, .pgp-gallery__frame) .pgp-gallery__img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%; max-width: none;
+  object-fit: cover;
+}
+.pgp-gallery__lqip { filter: blur(14px); transform: scale(1.12); }
+.pgp-gallery__lqip:not([src]),
+.pgp-gallery__img:not([src]) { visibility: hidden; }
+.pgp-gallery__img { opacity: 0; transition: opacity 0.35s ease-out, transform 0.35s ease-out; }
+.is-loaded > .pgp-gallery__img,
+.is-loaded > .pgp-gallery__open > .pgp-gallery__img { opacity: 1; }
+@media (hover: hover) {
+  .pgp-gallery__open:hover .pgp-gallery__img { transform: scale(1.03); }
+}
+
+/* Download: a round button at the bottom right, shown on hover / focus (always on touch screens) */
+.pgp-gallery__download {
+  position: absolute; right: 0.5rem; bottom: 0.5rem;
+  display: grid; place-items: center;
+  width: 38px; height: 38px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  transition: background 0.2s ease-out, opacity 0.2s ease-out;
+}
+.pgp-gallery__download:is(:link, :visited, :hover, :focus) { color: #fff; text-decoration: none; }
+.pgp-gallery__download:hover { background: var(--pgp-accent, #4f8cff); color: var(--pgp-accent-text, #fff); }
+.pgp-gallery__download:focus-visible { outline: 3px solid var(--pgp-accent, #4f8cff); outline-offset: 2px; }
+@media (hover: hover) {
+  .pgp-gallery__download { opacity: 0; }
+  .pgp-gallery__tile:is(:hover, :focus-within) .pgp-gallery__download { opacity: 1; }
+}
+
+/* Bento: sets of photos (photogallery.js builds them), each a 4 × 2 block of 4:3 cells
+   (2 × 4 on phones) in one of eight patterns. A photo fills one grid area: big (2 × 2, 4:3),
+   tall (1 × 2, 2:3) or single (4:3). Sets stack, two side by side on very wide screens.
+     p1 big left · p2 big right · p3 tall + big right · p4 big left + tall
+     p5 two tall at the ends · p6 tall, big, tall · p7 big in the middle
+     p8 two big · solo one big (a last photo on its own) */
+[data-view="bento"] .pgp-gallery__items { grid-template-columns: 1fr; }
+@media (min-width: 1600px) {
+  [data-view="bento"] .pgp-gallery__items { grid-template-columns: 1fr 1fr; }
+}
+.pgp-gallery__set {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: var(--pgp-gallery-gap, var(--pgp-gallery-gap-default));
+  aspect-ratio: 2 / 3;
+}
+.pgp-gallery__set > :nth-child(1) { grid-area: a; }
+.pgp-gallery__set > :nth-child(2) { grid-area: b; }
+.pgp-gallery__set > :nth-child(3) { grid-area: c; }
+.pgp-gallery__set > :nth-child(4) { grid-area: d; }
+.pgp-gallery__set > :nth-child(5) { grid-area: e; }
+.pgp-gallery__set > :nth-child(6) { grid-area: f; }
+/* Phones */
+.pgp-gallery__set--p1 { grid-template-areas: "a a" "a a" "b c" "d e"; }
+.pgp-gallery__set--p2 { grid-template-areas: "b c" "d e" "a a" "a a"; }
+.pgp-gallery__set--p3 { grid-template-areas: "a b" "a d" "c c" "c c"; }
+.pgp-gallery__set--p4 { grid-template-areas: "c c" "c c" "b a" "d a"; }
+.pgp-gallery__set--p5 { grid-template-areas: "a c" "a d" "e b" "f b"; }
+.pgp-gallery__set--p6 { grid-template-areas: "b b" "b b" "a c" "a c"; }
+.pgp-gallery__set--p7 { grid-template-areas: "b c" "a a" "a a" "d e"; }
+.pgp-gallery__set--p8 { grid-template-areas: "a a" "a a" "b b" "b b"; }
+.pgp-gallery__set--solo { grid-template-rows: repeat(2, 1fr); grid-template-areas: "a a" "a a"; aspect-ratio: 4 / 3; }
+/* Tablet up: 4 × 2 */
+@media (min-width: 560px) {
+  .pgp-gallery__set { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr); aspect-ratio: 8 / 3; }
+  .pgp-gallery__set--p1 { grid-template-areas: "a a b c" "a a d e"; }
+  .pgp-gallery__set--p2 { grid-template-areas: "b c a a" "d e a a"; }
+  .pgp-gallery__set--p3 { grid-template-areas: "a b c c" "a d c c"; }
+  .pgp-gallery__set--p4 { grid-template-areas: "c c b a" "c c d a"; }
+  .pgp-gallery__set--p5 { grid-template-areas: "a c d b" "a e f b"; }
+  .pgp-gallery__set--p6 { grid-template-areas: "a b b c" "a b b c"; }
+  .pgp-gallery__set--p7 { grid-template-areas: "b a a c" "d a a e"; }
+  .pgp-gallery__set--p8 { grid-template-areas: "a a b b" "a a b b"; }
+  .pgp-gallery__set--solo { grid-template-areas: "a a . ." "a a . ."; aspect-ratio: 8 / 3; }
+}
+
+/* Grid: even squares, as many columns as fit (two on a phone) */
+[data-view="grid"] .pgp-gallery__items {
+  grid-template-columns: repeat(auto-fill, minmax(min(calc(50% - var(--pgp-gallery-gap, var(--pgp-gallery-gap-default))), 240px), 1fr));
+}
+[data-view="grid"] .pgp-gallery__tile { aspect-ratio: 1; }
+
+/* The infinite-scroll marker: three pulsing dots */
+.pgp-gallery__more { display: flex; justify-content: center; gap: 6px; padding: 2rem 0; }
+.pgp-gallery__more span {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--pgp-gallery-muted);
+  animation: pgp-gallery-pulse 1.2s ease-in-out infinite;
+}
+.pgp-gallery__more span:nth-child(2) { animation-delay: 0.15s; }
+.pgp-gallery__more span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes pgp-gallery-pulse { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pgp-gallery__more span { animation: none; opacity: 0.6; } }
+.pgp-gallery__items > .pgp-gallery__more { grid-column: 1 / -1; }
+
+/* Filmstrip: the stage, the strip right under it, then the caption and download */
+[data-view="filmstrip"].pgp-gallery__body { display: flex; flex-direction: column; }
+[data-view="filmstrip"] .pgp-gallery__stage { display: contents; }
+[data-view="filmstrip"] .pgp-gallery__frame { order: 1; margin-bottom: var(--pgp-gallery-gap, var(--pgp-gallery-gap-default)); }
+[data-view="filmstrip"] .pgp-gallery__items { order: 2; }
+[data-view="filmstrip"] .pgp-gallery__caption { order: 3; }
+[data-view="filmstrip"] .pgp-gallery__empty { order: 4; }
+.pgp-gallery__frame {
+  position: relative;
+  height: clamp(260px, calc(100svh - var(--pgp-scroll-offset, 80px) - 260px), 900px);
+  overflow: hidden;
+  border-radius: calc(var(--pgp-gallery-radius, 6px) * 1.5);
+  background: rgb(0 0 0 / 0.25);
+  scroll-margin-top: calc(var(--pgp-scroll-offset, 80px) + 16px);
+}
+.pgp-gallery__frame .pgp-gallery__img { object-fit: contain; }
+.pgp-gallery__frame .pgp-gallery__lqip { opacity: 0.5; }
+
+.pgp-gallery__step {
+  position: absolute; top: 50%; translate: 0 -50%;
+  display: grid; place-items: center;
+  width: 48px; height: 48px;
+  padding: 0; border: 0; border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.2s ease-out;
+}
+.pgp-gallery__step--prev { left: 0.75rem; }
+.pgp-gallery__step--next { right: 0.75rem; }
+.pgp-gallery__step:hover { background: var(--pgp-accent, #4f8cff); color: var(--pgp-accent-text, #fff); }
+.pgp-gallery__step:focus-visible { outline: 3px solid var(--pgp-accent, #4f8cff); outline-offset: 2px; }
+.pgp-gallery__step:disabled { opacity: 0.3; pointer-events: none; }
+
+.pgp-gallery__caption {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding-top: 1rem;
+}
+.pgp-gallery__caption-text { flex: 1 1 20rem; min-width: 0; }
+.pgp-gallery__desc { margin: 0; color: var(--pgp-gallery-color); font-size: 0.9375rem; }
+.pgp-gallery__desc:empty { display: none; }
+.pgp-gallery__tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.5rem 0 0; padding: 0; list-style: none; }
+.pgp-gallery__tags:empty { display: none; }
+/* Each tag searches for itself */
+.pgp-gallery__tag {
+  padding: 0.25rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--pgp-accent, #4f8cff) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pgp-accent, #4f8cff) 14%, transparent);
+  color: var(--pgp-gallery-color);
+  font: inherit; font-size: 0.75rem; font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease-out;
+}
+.pgp-gallery__tag:hover { background: color-mix(in srgb, var(--pgp-accent, #4f8cff) 30%, transparent); }
+.pgp-gallery__tag:focus-visible { outline: 2px solid var(--pgp-accent, #4f8cff); outline-offset: 2px; }
+.pgp-gallery__stage-download { display: inline-flex; align-items: center; gap: 0.5rem; flex: 0 0 auto; }
+
+[data-view="filmstrip"] .pgp-gallery__items {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  padding-bottom: 0.5rem;
+  scrollbar-color: var(--pgp-gallery-line) transparent;
+}
+[data-view="filmstrip"] .pgp-gallery__tile {
+  flex: 0 0 auto;
+  width: clamp(88px, 11vw, 132px);
+  aspect-ratio: 3 / 2;
+  scroll-snap-align: center;
+  opacity: 0.55;
+  transition: opacity 0.2s ease-out;
+}
+[data-view="filmstrip"] .pgp-gallery__tile:hover,
+[data-view="filmstrip"] .pgp-gallery__tile.is-active { opacity: 1; }
+[data-view="filmstrip"] .pgp-gallery__tile.is-active .pgp-gallery__open::after {
+  content: ""; position: absolute; inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px var(--pgp-accent, #4f8cff);
+}
+[data-view="filmstrip"] .pgp-gallery__open { cursor: pointer; }
+[data-view="filmstrip"] .pgp-gallery__download { display: none; }   /* the stage has it */
+[data-view="filmstrip"] .pgp-gallery__items > .pgp-gallery__more { flex: 0 0 auto; align-items: center; padding: 0 1.5rem; }
+
+/* No matches */
+.pgp-gallery__empty {
+  display: grid; justify-items: center; gap: 1rem;
+  padding: 4rem 0;
+  text-align: center;
+  color: var(--pgp-gallery-muted);
+}
+.pgp-gallery__empty p { margin: 0; font-size: 1.125rem; }

@@ -68,10 +68,15 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
             Sql( $@"DELETE FROM [LavaShortcode] WHERE [Guid] IN ('{SystemGuid.PhotoShortcode}', '{SystemGuid.PhotoBentoShortcode}', '{SystemGuid.PhotoBannerShortcode}');" );
         }
 
-        /// <summary>Adds the shortcode (inline, Sql enabled) unless its tag is taken by another; updates it if it is ours.</summary>
         private void AddShortcode( string guid, string name, string tagName, string description, string documentation, string parameters, string markup )
         {
-            Sql( $@"
+            Sql( ShortcodeSql( guid, name, tagName, description, documentation, parameters, markup ) );
+        }
+
+        /// <summary>SQL that adds the shortcode (inline, Sql enabled) unless its tag is taken by another, or updates it if it is ours.</summary>
+        internal static string ShortcodeSql( string guid, string name, string tagName, string description, string documentation, string parameters, string markup )
+        {
+            return $@"
 IF EXISTS (SELECT 1 FROM [LavaShortcode] WHERE [Guid] = '{guid}')
     UPDATE [LavaShortcode]
     SET [Name] = N'{Q( name )}', [TagName] = N'{tagName}', [Description] = N'{Q( description )}', [Documentation] = N'{Q( documentation )}',
@@ -82,7 +87,7 @@ ELSE IF NOT EXISTS (SELECT 1 FROM [LavaShortcode] WHERE [TagName] = N'{tagName}'
     INSERT INTO [LavaShortcode] ([Name], [Description], [Documentation], [IsSystem], [IsActive], [TagName], [Markup], [TagType],
                                  [EnabledLavaCommands], [Parameters], [ShortcodeScopeBehavior], [Guid], [CreatedDateTime], [ModifiedDateTime])
     VALUES (N'{Q( name )}', N'{Q( description )}', N'{Q( documentation )}', 0, 1, N'{tagName}', N'{Q( markup )}', 1,
-            N'Sql', N'{Q( parameters )}', 0, '{guid}', GETDATE(), GETDATE());" );
+            N'Sql', N'{Q( parameters )}', 0, '{guid}', GETDATE(), GETDATE());";
         }
 
         private static string Q( string value ) => value.Replace( "'", "''" );

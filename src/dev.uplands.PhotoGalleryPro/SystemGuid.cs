@@ -211,6 +211,9 @@ namespace dev.uplands.PhotoGalleryPro
         public const string PhotoBentoShortcode = "fc790659-d6e4-46b0-9665-dd95bc8224d1";
         public const string PhotoBannerShortcode = "61a14a18-de8b-418b-a1a0-d6edc611fee4";
 
+        /// <summary>The public gallery shortcode (migration 17).</summary>
+        public const string PhotoGalleryShortcode = "a1aa03a6-d32a-4439-a9f1-cfc8fb4d01e0";
+
         /// <summary>Rock's HTML Content block type.</summary>
         public const string HtmlContentBlockType = "19B61D65-37E3-459F-A44F-DEF0089118A3";
 

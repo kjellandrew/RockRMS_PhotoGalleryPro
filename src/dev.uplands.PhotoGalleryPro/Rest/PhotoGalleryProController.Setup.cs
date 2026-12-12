@@ -27,7 +27,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
     public partial class PhotoGalleryProController
     {
         /// <summary>The last migration this build ships. The checklist compares it with what Rock ran.</summary>
-        private const int ExpectedMigration = 16;
+        private const int ExpectedMigration = 17;
 
         private const string ContainerNameKey = "AzureBlobContainerName";
         private const string FolderPathKey = "AzureBlobContainerFolderPath";
@@ -132,7 +132,8 @@ namespace dev.uplands.PhotoGalleryPro.Rest
             {
                 new { Tag = "photo", Guid = new Guid( SystemGuid.PhotoShortcode ) },
                 new { Tag = "photobento", Guid = new Guid( SystemGuid.PhotoBentoShortcode ) },
-                new { Tag = "photobanner", Guid = new Guid( SystemGuid.PhotoBannerShortcode ) }
+                new { Tag = "photobanner", Guid = new Guid( SystemGuid.PhotoBannerShortcode ) },
+                new { Tag = "photogallery", Guid = new Guid( SystemGuid.PhotoGalleryShortcode ) }
             };
             var tags = ours.Select( o => o.Tag ).ToList();
             var rows = new LavaShortcodeService( rockContext ).Queryable().AsNoTracking()
