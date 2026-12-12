@@ -8,7 +8,7 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 - Edit one photo, or select many and add or remove keywords, audience and events in one go
 - Link photos to calendar event occurrences
 - Downloads in several sizes, each logged as an interaction
-- Soft delete with recovery until Rock's cleanup job purges the file
+- Soft delete, one photo or a whole selection, with Undo and recovery until Rock's cleanup job purges the files
 - **Insert from Photo Gallery Pro** in Rock's HTML editor
 - Lava shortcodes for a photo, a bento grid, a banner and a public gallery page
 - A setup page with a checklist, a storage test and a role picker

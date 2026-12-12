@@ -270,7 +270,8 @@
                 }
                 var reply = document.createElement('template');
                 reply.innerHTML = text;
-                if (reply.content.querySelector(okSelector)) { return; }
+                var found = reply.content.querySelector(okSelector);
+                if (found) { return found; }
                 throw new Error(reply.content.textContent.trim().replace(/\s+/g, ' ') || 'Unexpected reply from ' + url);
             });
         });
@@ -904,6 +905,81 @@
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && selected.length && !e.target.closest('input, textarea, select, .chosen-container')) { setSelection([]); }
     });
+
+    /* Delete selected (batch.lava action=delete): a strong warning first, then the same soft
+       delete as one photo, then a modal with Undo (action=restore) for all of them */
+    function photosText(n) { return n === 1 ? '1 photo' : n.toLocaleString() + ' photos'; }
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest('.pgp-batch-delete');
+        if (!button || button.disabled) { return; }
+        var guids = selected.slice();
+        if (!guids.length) { return; }
+        var what = photosText(guids.length);
+        var html =
+            '<p><strong>Delete ' + what + '?</strong></p>' +
+            '<div class="alert alert-danger" style="margin-bottom: 12px;">' +
+                '<strong><i class="fa fa-exclamation-triangle"></i> Anything that uses ' + (guids.length === 1 ? 'this photo' : 'these photos') + ' will break.</strong><br>' +
+                'Pages, content channel items, Lava shortcodes and image links that use ' + (guids.length === 1 ? 'its' : 'their') +
+                ' GUIDs or URLs (including the copies placed with Insert from Gallery) will show a broken image once Rock’s cleanup job removes the files, about a day from now. ' +
+                'The gallery can’t tell where a photo is used: check before you delete.' +
+            '</div>' +
+            '<p>Until the cleanup runs you can get ' + (guids.length === 1 ? 'it' : 'them') + ' back with <strong>Undo</strong>, or with <strong>Recover</strong> in the toolbar.</p>';
+        var run = function () { deleteSelected(button, guids); };
+        if (!window.bootbox) {
+            if (window.confirm('Delete ' + what + '?\n\nPages, content and links that use ' + (guids.length === 1 ? 'it' : 'them') + ' will show a broken image once Rock’s cleanup job removes the files, about a day from now.')) { run(); }
+            return;
+        }
+        bootbox.dialog({
+            message: html,
+            buttons: {
+                cancel: { label: 'Cancel', className: 'btn-default' },
+                del: { label: '<i class="fa fa-trash"></i> Delete ' + what, className: 'btn-danger', callback: run }
+            }
+        });
+    });
+
+    function deleteSelected(button, guids) {
+        button.disabled = true;
+        button.classList.add('is-busy');
+        postForm(batchUrl, { guids: guids.join(','), action: 'delete' }, '[data-pgp-batch-action]').then(function (marker) {
+            var done = (marker.dataset.guids || '').split(',').filter(Boolean);
+            setSelection([]);
+            htmx.trigger(grid, 'pgp:refresh');
+            showBatchDeletedModal(done, guids.length - done.length);
+        }).catch(function (error) {
+            reportFailure({ target: grid }, error && error.message ? error.message : 'Delete failed.');
+        }).then(function () {
+            button.disabled = false;
+            button.classList.remove('is-busy');
+        });
+    }
+
+    function showBatchDeletedModal(guids, missed) {
+        var what = photosText(guids.length);
+        var message =
+            '<p><strong>' + what + (guids.length === 1 ? ' was' : ' were') + ' deleted.</strong>' +
+            (missed > 0 ? ' ' + photosText(missed) + ' could not be deleted (not found, or already deleted).' : '') + '</p>' +
+            '<p>You can get ' + (guids.length === 1 ? 'it' : 'them') + ' back with <strong>Recover</strong> in the toolbar for about a day, until Rock’s cleanup job removes ' + (guids.length === 1 ? 'it' : 'them') + '.</p>';
+        if (!window.bootbox) {
+            if (window.confirm(what + ' deleted.\n\nUndo?')) { undoBatchDelete(guids); }
+            return;
+        }
+        bootbox.dialog({
+            message: message,
+            buttons: {
+                undo: { label: '<i class="fa fa-undo"></i> Undo', className: 'btn-default', callback: function () { undoBatchDelete(guids); } },
+                ok: { label: 'OK', className: 'btn-primary' }
+            }
+        });
+    }
+
+    function undoBatchDelete(guids) {
+        postForm(batchUrl, { guids: guids.join(','), action: 'restore' }, '[data-pgp-batch-action]').then(function () {
+            htmx.trigger(grid, 'pgp:refresh');
+        }).catch(function (error) {
+            reportFailure({ target: grid }, error && error.message ? error.message : 'Undo failed.');
+        });
+    }
     /* Selection is for the grid only: switching to filmstrip or the deleted view clears it */
     document.getElementById('pgp-filters').addEventListener('change', function (e) {
         if ((e.target.name === 'view' && e.target.value !== 'grid') || e.target.name === 'deleted') { setSelection([]); }
@@ -1437,6 +1513,7 @@
 .pgp-batch-mode .btn { white-space: nowrap; }
 .pgp-batch-public .btn-group { display: flex; margin-top: 4px; }
 .pgp-batch-all { margin-left: auto; padding: 0 4px; }
+.pgp-batch-danger { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--color-interface-soft, #d9d9e3); }
 .pgp-tile-url {
     position: absolute; top: 6px; right: 6px; z-index: 1;
     width: 28px; height: 28px; padding: 0; border-radius: 50%;

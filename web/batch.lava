@@ -5,6 +5,9 @@
       mode=add     adds the chosen keywords / audiences / events (new keywords are created, lowercase)
       mode=remove  removes them
       ispublic     True / False sets Public on all of them; blank leaves it alone
+    With action=delete it soft-deletes every selected photo (IsTemporary = 1, as delete.lava);
+    with action=restore it brings deleted ones back (Undo). Both reply with only a
+    data-pgp-batch-action marker (count and GUIDs) that content.lava reads.
     Keywords and audience are attributes, saved per photo through Rock (modifybinaryfile,
     attributes only). Events are RelatedEntity rows, changed with one SQL statement.
     Selected GUIDs are checked against the Pro File Type (not deleted); at most 500 photos.
@@ -19,6 +22,40 @@
 {%- assign apply = Form.apply | Default:'' -%}
 {%- assign mode = Form.mode | Default:'add' | Downcase -%}
 {%- if mode != 'remove' -%}{%- assign mode = 'add' -%}{%- endif -%}
+{%- assign action = Form.action | Default:'' | Downcase -%}
+
+{%- if action == 'delete' or action == 'restore' -%}
+{%- comment -%}
+    ===== Delete selected / Undo =====
+    One SQL statement for the selected photos of this File Type (at most 500): delete marks live
+    photos temporary; restore clears it on deleted ones not yet purged. Rock's Cleanup job
+    removes temporary files (record and blob) about a day after ModifiedDateTime; the plugin
+    then removes their thumbnail and mid-res copies.
+{%- endcomment -%}
+{%- assign fromFlag = 0 -%}{%- assign toFlag = 1 -%}
+{%- if action == 'restore' -%}{%- assign fromFlag = 1 -%}{%- assign toFlag = 0 -%}{%- endif -%}
+{%- sql now:'{{ rockNow }}' list:'x{{ guidsIn }}' filetypeid:'{{ fileTypeId }}' fromflag:'{{ fromFlag }}' toflag:'{{ toFlag }}' return:'actionRows' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
+SET NOCOUNT ON;
+DECLARE @Chosen TABLE (Id int PRIMARY KEY, Guid varchar(36));
+INSERT INTO @Chosen (Id, Guid)
+SELECT TOP 500 bf.Id, LOWER(CAST(bf.Guid AS varchar(36))) FROM BinaryFile bf
+WHERE bf.BinaryFileTypeId = @filetypeid
+  AND bf.IsTemporary = CAST(@fromflag AS bit)
+  AND ',' + SUBSTRING(@list, 2, 40000) + ',' LIKE '%,' + CAST(bf.Guid AS varchar(36)) + ',%';
+UPDATE bf SET IsTemporary = CAST(@toflag AS bit), ModifiedDateTime = @RockNow
+FROM BinaryFile bf INNER JOIN @Chosen c ON c.Id = bf.Id;
+SELECT Guid FROM @Chosen;
+{%- endsql -%}
+{%- assign actionCount = actionRows | Size -%}
+{%- if actionCount > 0 -%}
+<div data-pgp-batch-action="{{ action }}" data-count="{{ actionCount }}" data-guids="{% for r in actionRows %}{{ r.Guid }}{% unless forloop.last %},{% endunless %}{% endfor %}"></div>
+{%- elsif action == 'delete' -%}
+<div class="alert alert-warning">None of the selected photos were found. They may already have been deleted.</div>
+{%- else -%}
+<div class="alert alert-warning">None of these photos could be recovered. Rock's cleanup job may already have removed them.</div>
+{%- endif -%}
+{%- else -%}
 
 {%- comment -%} The selected photos, with their current keyword, audience and public values {%- endcomment -%}
 {%- sql list:'x{{ guidsIn }}' filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' return:'photos' -%}
@@ -319,5 +356,13 @@ ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockN
             <span class="pgp-save-busy"><i class="fa fa-spinner fa-spin"></i> Applying…</span>
         </button>
     </lava-form>
+
+    <div class="pgp-batch-danger">
+        <button type="button" class="btn btn-default btn-sm pgp-delete pgp-batch-delete">
+            <span class="pgp-delete-label"><i class="fa fa-trash"></i> Delete <span class="pgp-batch-count">{{ photoCount }}</span> photo<span class="pgp-batch-plural">{% if photoCount != 1 %}s{% endif %}</span></span>
+            <span class="pgp-delete-busy"><i class="fa fa-spinner fa-spin"></i> Deleting…</span>
+        </button>
+    </div>
 </div>
+{%- endif -%}
 {%- endif -%}
