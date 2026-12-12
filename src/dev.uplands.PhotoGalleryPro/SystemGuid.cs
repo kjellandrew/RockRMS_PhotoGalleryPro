@@ -195,6 +195,14 @@ namespace dev.uplands.PhotoGalleryPro
         public const string SetupViewAdminsAuth = "d280306d-5bc0-412e-b228-47eee156ac87";
         public const string SetupViewDenyAllAuth = "8de29958-ed19-453c-bfd0-729c615f2706";
 
+        #endregion
+
+        #region Insert from Gallery (migration 15)
+
+        /// <summary>Site-level HTML Content block in the internal site's Header zone that loads web/picker.js.</summary>
+        public const string PickerLoaderBlock = "14d6e1d2-33c1-493f-b7e1-aa4dad8d7ef0";
+        public const string PickerLoaderHtmlContent = "277bd00b-8526-4ce5-ad43-de77de2150a8";
+
         /// <summary>Rock's HTML Content block type.</summary>
         public const string HtmlContentBlockType = "19B61D65-37E3-459F-A44F-DEF0089118A3";
 
