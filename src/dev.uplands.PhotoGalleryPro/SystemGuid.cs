@@ -78,6 +78,11 @@ namespace dev.uplands.PhotoGalleryPro
         /// <summary>REST action: POST Process.</summary>
         public const string ProcessRestAction = "43516ac9-35c1-44cb-b751-deb379d5e827";
 
+        /// <summary>REST actions for the setup page: GET Setup/Info, POST Setup/Storage, POST Setup/Roles.</summary>
+        public const string SetupInfoRestAction = "71ecc8a8-bf8d-4833-8e8b-c5c96e817c43";
+        public const string SetupStorageRestAction = "bd702141-4123-4d57-9f15-9e76739d41a6";
+        public const string SetupRolesRestAction = "c981838e-adc7-437b-a92f-cf980dbe337a";
+
         #endregion
 
         #region Jobs
@@ -136,6 +141,10 @@ namespace dev.uplands.PhotoGalleryPro
         public const string GalleryPage = "6bbd7879-09f1-4208-8d4b-55675b13dc10";
         public const string GalleryPageRoute = "c0e41a7f-6e80-49a6-ad9a-e8f2e4a9ffe8";
 
+        /// <summary>VRL's "Intranet > Tools" page (not a Rock core page). Migration 13 moves the gallery
+        /// page under it where it exists; other installs keep it under Rock's Tools page.</summary>
+        public const string VrlIntranetToolsPage = "164c7a7f-8c55-4e20-b582-d84d83174f2c";
+
         public const string GalleryViewAdminsAuth = "f8c51d83-25e0-4622-8147-61316a2ee975";
         public const string GalleryViewWebAdminsAuth = "6efbe523-6f15-40f1-9109-d34785d7202d";
         public const string GalleryViewStaffAuth = "b29960cd-5f06-420f-bccc-7bb62abbe65d";
@@ -169,6 +178,22 @@ namespace dev.uplands.PhotoGalleryPro
         public const string DownloadViewStaffAuth = "65f31aa2-ddbd-47e1-8452-8cfef42966b1";
         public const string DownloadViewStaffLikeAuth = "975141cf-44b9-4f0c-a913-9a91354bc0ea";
         public const string DownloadViewDenyAllAuth = "683c9f5b-fae7-4d59-a554-18f489fd3629";
+
+        #endregion
+
+        #region Setup page (migration 12)
+
+        /// <summary>"Photo Gallery Pro Setup" page under the gallery page, route photo-gallery/setup. Its View
+        /// security also decides who may call the Setup REST actions (Rock Administrators by default).</summary>
+        public const string SetupPage = "207d70a8-c435-4c5e-b209-ab86394de57e";
+        public const string SetupPageRoute = "b10a8d47-525f-4c70-8476-dcb34124816c";
+
+        /// <summary>Rock's Admin Tools > Installed Plugins page (core page, not in Rock.SystemGuid.Page).</summary>
+        public const string InstalledPluginsPage = "5B6DBC42-8B03-4D15-8D92-AAFA28FD8616";
+        public const string SetupBlock = "26083bc3-d171-4bec-8238-c1ac6a6b5ff0";
+        public const string SetupHtmlContent = "6fa43acf-657f-4169-86ce-5225540d5123";
+        public const string SetupViewAdminsAuth = "d280306d-5bc0-412e-b228-47eee156ac87";
+        public const string SetupViewDenyAllAuth = "8de29958-ed19-453c-bfd0-729c615f2706";
 
         /// <summary>Rock's HTML Content block type.</summary>
         public const string HtmlContentBlockType = "19B61D65-37E3-459F-A44F-DEF0089118A3";

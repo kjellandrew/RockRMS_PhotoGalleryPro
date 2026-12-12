@@ -1,0 +1,374 @@
+{%- comment -%}
+    Photo Gallery Pro setup page (HTML Content block, migration 12).
+    Everything is loaded and saved through the plugin's Setup REST actions:
+      GET  /api/dev_uplands/PhotoGalleryPro/Setup/Info
+      POST /api/dev_uplands/PhotoGalleryPro/Setup/Storage  { Container, Save }
+      POST /api/dev_uplands/PhotoGalleryPro/Setup/Roles    { Browse: [], Upload: [] }
+    No Lava data is used, so the page works the same whatever Lava commands the block allows.
+{%- endcomment -%}
+<div class="pgp-setup" id="pgp-setup">
+
+    <div class="panel panel-block">
+        <div class="panel-heading">
+            <h1 class="panel-title"><i class="fa fa-clipboard-check"></i> Checklist</h1>
+            <div class="panel-labels">
+                <button type="button" class="btn btn-xs btn-default" id="pgp-setup-reload"><i class="fa fa-sync"></i> Check again</button>
+            </div>
+        </div>
+        <div class="panel-body">
+            <ul class="pgp-setup-checks" id="pgp-setup-checks"><li class="text-muted">Loading…</li></ul>
+        </div>
+    </div>
+
+    <div class="panel panel-block">
+        <div class="panel-heading">
+            <h1 class="panel-title"><i class="fa fa-cloud"></i> Storage</h1>
+        </div>
+        <div class="panel-body">
+            <p>
+                Photos are stored with Rock's <strong>Azure Blob Storage</strong> provider. The account name, key and
+                <em>Default Container Name</em> are set on the provider (<a href="#" id="pgp-setup-provider-link" target="_blank">File Storage Providers</a>).
+                Here you choose the container for both Photo Gallery Pro File Types. Leave it blank to use the provider's default.
+            </p>
+            <p class="text-muted small">
+                The container must already exist in the Azure storage account; Rock does not create containers.
+                Folders inside it need nothing. Photos already uploaded stay where they are.
+            </p>
+            <div id="pgp-setup-storage-current" class="pgp-setup-storage-current"></div>
+            <div class="form-group">
+                <label class="control-label" for="pgp-setup-container">Container</label>
+                <div class="pgp-setup-row">
+                    <input type="text" class="form-control" id="pgp-setup-container" autocomplete="off" spellcheck="false" maxlength="63">
+                    <button type="button" class="btn btn-default" id="pgp-setup-test">Test</button>
+                    <button type="button" class="btn btn-primary" id="pgp-setup-save-storage">Test and save</button>
+                </div>
+            </div>
+            <div id="pgp-setup-storage-result"></div>
+        </div>
+    </div>
+
+    <div class="panel panel-block">
+        <div class="panel-heading">
+            <h1 class="panel-title"><i class="fa fa-user-shield"></i> Who can use the gallery</h1>
+        </div>
+        <div class="panel-body">
+            <p>
+                <strong>Browse and download</strong>: open the gallery, search, view details and download.
+                <strong>Upload and edit</strong>: also upload, edit details, rate, delete and recover.
+                Rock Administrators can always do both. Saving replaces the rules on the gallery, its pages,
+                the Photo Gallery Pro File Type and the keyword list.
+            </p>
+            <div class="pgp-setup-row">
+                <input type="search" class="form-control input-sm" id="pgp-setup-filter" placeholder="Filter roles" autocomplete="off">
+                <label class="pgp-setup-only"><input type="checkbox" id="pgp-setup-only-chosen"> Only chosen</label>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-condensed table-hover pgp-setup-roles">
+                    <thead>
+                        <tr>
+                            <th>Role</th>
+                            <th class="text-center">Browse and download</th>
+                            <th class="text-center">Upload and edit</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pgp-setup-roles"><tr><td colspan="3" class="text-muted">Loading…</td></tr></tbody>
+                </table>
+            </div>
+            <div id="pgp-setup-roles-warning" class="alert alert-warning pgp-setup-hide"></div>
+            <div class="pgp-setup-row">
+                <button type="button" class="btn btn-primary" id="pgp-setup-save-roles">Save access</button>
+                <span id="pgp-setup-roles-result"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.pgp-setup-checks { list-style: none; margin: 0; padding: 0; }
+.pgp-setup-checks li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(128,128,128,.15); }
+.pgp-setup-checks li:last-child { border-bottom: 0; }
+.pgp-setup-checks .fa { width: 18px; margin-top: 3px; text-align: center; }
+.pgp-setup-checks .pgp-setup-detail { display: block; font-size: 12px; opacity: .75; }
+.pgp-setup-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.pgp-setup-row .form-control { flex: 1 1 240px; max-width: 360px; }
+.pgp-setup-only { font-weight: normal; margin: 0; }
+.pgp-setup-roles td:not(:first-child), .pgp-setup-roles th:not(:first-child) { width: 170px; }
+.pgp-setup-roles td.pgp-setup-special { font-style: italic; }
+.pgp-setup-roles .pgp-setup-members { opacity: .6; font-size: 12px; margin-left: 6px; }
+.pgp-setup-storage-current { margin-bottom: 12px; }
+.pgp-setup-steps { margin: 8px 0 0; padding-left: 18px; }
+.pgp-setup-hide { display: none !important; }
+</style>
+
+<script>
+(function () {
+    var api = '/api/dev_uplands/PhotoGalleryPro/Setup/';
+    var root = document.getElementById('pgp-setup');
+    if (!root) { return; }
+
+    var info = null;
+    var state = { browse: [], upload: [] };
+    var ALL_USERS = 'all-users', ALL_SIGNED_IN = 'all-signed-in';
+
+    function el(id) { return document.getElementById(id); }
+    function esc(text) {
+        var d = document.createElement('div');
+        d.textContent = text == null ? '' : String(text);
+        return d.innerHTML;
+    }
+    function has(list, token) { return list.indexOf(token) >= 0; }
+    function toggle(list, token, on) {
+        var i = list.indexOf(token);
+        if (on && i < 0) { list.push(token); }
+        if (!on && i >= 0) { list.splice(i, 1); }
+    }
+
+    function request(method, action, body) {
+        var options = { method: method, credentials: 'same-origin', headers: { 'Accept': 'application/json' } };
+        if (body) {
+            options.headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+        }
+        return fetch(api + action, options).then(function (response) {
+            if (response.status === 401 || response.status === 403) { throw new Error('You do not have access to Photo Gallery Pro setup.'); }
+            if (!response.ok) { throw new Error('The server answered ' + response.status + ' ' + response.statusText + '.'); }
+            return response.json();
+        });
+    }
+
+    /* Enter in a text box would submit Rock's page form */
+    root.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.stopPropagation(); }
+    });
+
+    /* ---------- Checklist ---------- */
+
+    function check(status, title, detail) {
+        var icon = status === 'ok' ? 'fa-check-circle text-success'
+            : status === 'warn' ? 'fa-exclamation-triangle text-warning'
+            : status === 'info' ? 'fa-info-circle text-info'
+            : 'fa-times-circle text-danger';
+        return '<li><i class="fa ' + icon + '"></i><span>' + title +
+            (detail ? '<span class="pgp-setup-detail">' + detail + '</span>' : '') + '</span></li>';
+    }
+
+    function link(url, text) {
+        return url ? '<a href="' + esc(url) + '" target="_blank">' + esc(text) + '</a>' : esc(text);
+    }
+
+    function minutesAgo(iso) {
+        if (!iso) { return null; }
+        return Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    }
+
+    function renderChecks() {
+        var i = info, html = '';
+
+        var m = i.Migrations;
+        html += m.Ran >= m.Expected
+            ? check('ok', 'Plugin installed', 'Migrations ran up to ' + m.Ran + '.')
+            : check('bad', 'Plugin migrations incomplete', 'Ran ' + esc(m.Ran == null ? 'none' : m.Ran) + ' of ' + m.Expected + '. Restart Rock, then check Exceptions for a Photo Gallery Pro migration error.');
+
+        var p = i.Storage.Provider;
+        if (!p) {
+            html += check('bad', 'Azure Blob Storage provider not found', 'This Rock version has no Azure Blob Storage provider.');
+        } else if (!p.IsActive || !p.HasAccountName || !p.HasAccountKey) {
+            html += check('bad', 'Azure Blob Storage provider not ready',
+                (!p.IsActive ? 'It is not active. ' : '') + (!p.HasAccountName ? 'Account Name is blank. ' : '') + (!p.HasAccountKey ? 'Account Key is blank. ' : '') +
+                'Fix it in ' + link(i.Links.StorageProviders, 'File Storage Providers') + '.');
+        } else {
+            html += check('ok', 'Azure Blob Storage provider ready', 'Default container: ' + esc(p.DefaultContainerName || '(none)') +
+                (p.CustomDomain ? ' · Custom domain: ' + esc(p.CustomDomain) : '') + '.');
+        }
+
+        var types = i.Storage.FileTypes, notAzure = types.filter(function (t) { return !t.UsesAzure; });
+        var containers = types.map(function (t) { return t.Container || ''; });
+        var same = containers.every(function (c) { return c === containers[0]; });
+        if (notAzure.length) {
+            html += check('bad', 'File Type not on Azure', notAzure.map(function (t) { return esc(t.Name); }).join(', ') + ' should use the Azure Blob Storage provider.');
+        } else if (!same) {
+            html += check('warn', 'File Types use different containers',
+                types.map(function (t) { return esc(t.Name) + ': ' + esc(t.Container || 'provider default'); }).join(' · ') + '. Save a container below to set both.');
+        } else if (!containers[0]) {
+            html += check('warn', 'No container chosen',
+                'Both File Types use the provider default (' + esc(p && p.DefaultContainerName || 'none') + '). Choose a container below, or leave it if that is where photos belong.');
+        } else {
+            html += check('ok', 'Container chosen', 'Both File Types use ' + esc(containers[0]) + ' (folders ' + types.map(function (t) { return esc(t.Folder || '(none)'); }).join(', ') + ').');
+        }
+
+        html += lastTest
+            ? (lastTest.Passed ? check('ok', 'Storage test passed', esc(lastTest.when)) : check('bad', 'Storage test failed', esc(lastTest.Message)))
+            : check('info', 'Storage test not run', 'Use Test below to write, read and delete a small file in each folder.');
+
+        var j = i.Job;
+        if (!j) {
+            html += check('bad', 'Process Photos job missing', 'The plugin migrations should have created it.');
+        } else {
+            var ago = minutesAgo(j.LastRunDateTime);
+            if (!j.IsActive) {
+                html += check('bad', 'Process Photos job is inactive', 'Activate it in ' + link(i.Links.Job, 'its job settings') + '; uploads are not processed without it.');
+            } else if (ago == null || ago > 15) {
+                html += check('warn', 'Process Photos job has not run recently',
+                    (ago == null ? 'It has never run.' : 'Last run ' + ago + ' minutes ago.') + ' Check Rock\'s job scheduler and ' + link(i.Links.Job, 'the job') + '.');
+            } else {
+                html += check(j.LastStatus === 'Exception' ? 'warn' : 'ok', 'Process Photos job running',
+                    'Last run ' + ago + ' min ago: ' + esc(j.LastStatusMessage || j.LastStatus || ''));
+            }
+        }
+
+        var s = i.Server;
+        html += s.ImageSharp.indexOf('OK') === 0
+            ? check(s.Is64BitProcess ? 'ok' : 'warn', 'Image processing works',
+                esc(s.ImageSharp) + (s.Is64BitProcess ? '' : '. Rock is running as a 32-bit process; large photos may run out of memory.'))
+            : check('bad', 'Image processing failed', esc(s.ImageSharp));
+
+        var a = i.LavaApplication;
+        html += a && a.IsActive
+            ? check('ok', 'Gallery application active', esc(a.Name) + ' (' + esc(a.Slug) + ')')
+            : check('bad', 'Gallery application missing or inactive', 'Lava Application PhotoGalleryPro.');
+
+        var g = i.GalleryPage;
+        html += g
+            ? check('ok', 'Gallery page', link(g.Route ? '/' + g.Route : '/page/' + g.Id, g.Route ? '/' + g.Route : 'Page ' + g.Id))
+            : check('bad', 'Gallery page missing', '');
+
+        el('pgp-setup-checks').innerHTML = html;
+    }
+
+    /* ---------- Storage ---------- */
+
+    var lastTest = null;
+
+    function renderStorage() {
+        var p = info.Storage.Provider;
+        var types = info.Storage.FileTypes;
+        el('pgp-setup-provider-link').href = info.Links.StorageProviders || '#';
+        el('pgp-setup-container').placeholder = 'Blank = provider default (' + (p && p.DefaultContainerName || 'none') + ')';
+        el('pgp-setup-container').value = types.length ? (types[0].Container || '') : '';
+        el('pgp-setup-storage-current').innerHTML = types.map(function (t) {
+            var link = t.Name.indexOf('Resized') >= 0 ? info.Links.ResizedFileType : info.Links.ProFileType;
+            return '<div><a href="' + esc(link || '#') + '" target="_blank">' + esc(t.Name) + '</a>: ' +
+                esc(t.Container || 'provider default (' + (p && p.DefaultContainerName || 'none') + ')') + ' / ' + esc(t.Folder || '(no folder)') + '</div>';
+        }).join('');
+    }
+
+    function runStorage(save) {
+        var container = el('pgp-setup-container').value.trim();
+        var out = el('pgp-setup-storage-result');
+        var buttons = [el('pgp-setup-test'), el('pgp-setup-save-storage')];
+        buttons.forEach(function (b) { b.disabled = true; });
+        out.innerHTML = '<div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Testing…</div>';
+
+        request('POST', 'Storage', { Container: container, Save: save })
+            .then(function (r) {
+                lastTest = { Passed: r.Passed, Message: r.Message, when: new Date().toLocaleTimeString() };
+                var steps = (r.Steps || []).map(function (s) {
+                    return '<li>' + (s.Passed ? '<i class="fa fa-check text-success"></i> ' : '<i class="fa fa-times text-danger"></i> ') +
+                        esc(s.FileType) + ' → ' + esc(s.Container) + '/' + esc(s.Folder || '') + ': ' + esc(s.Message) + '</li>';
+                }).join('');
+                out.innerHTML = '<div class="alert ' + (r.Passed ? 'alert-success' : 'alert-danger') + '">' + esc(r.Message) +
+                    (steps ? '<ul class="pgp-setup-steps">' + steps + '</ul>' : '') + '</div>';
+                return r.Saved ? load() : renderChecks();
+            })
+            .catch(function (e) { out.innerHTML = '<div class="alert alert-danger">' + esc(e.message) + '</div>'; })
+            .then(function () { buttons.forEach(function (b) { b.disabled = false; }); });
+    }
+
+    el('pgp-setup-test').addEventListener('click', function () { runStorage(false); });
+    el('pgp-setup-save-storage').addEventListener('click', function () { runStorage(true); });
+
+    /* ---------- Access ---------- */
+
+    function rows() {
+        var list = [
+            { Guid: ALL_USERS, Name: 'All Users (including people who are not signed in)', special: true },
+            { Guid: ALL_SIGNED_IN, Name: 'All signed-in people', special: true }
+        ];
+        return list.concat(info.Roles);
+    }
+
+    function renderRoles() {
+        var admins = info.Access.AlwaysIncluded;
+        var filter = el('pgp-setup-filter').value.trim().toLowerCase();
+        var onlyChosen = el('pgp-setup-only-chosen').checked;
+
+        var html = rows().filter(function (r) {
+            var chosen = r.Guid === admins || has(state.browse, r.Guid) || has(state.upload, r.Guid);
+            if (onlyChosen && !chosen) { return false; }
+            return !filter || r.Name.toLowerCase().indexOf(filter) >= 0;
+        }).map(function (r) {
+            var isAdmins = r.Guid === admins;
+            var up = isAdmins || has(state.upload, r.Guid);
+            var br = up || has(state.browse, r.Guid);
+            return '<tr data-guid="' + esc(r.Guid) + '">' +
+                '<td' + (r.special ? ' class="pgp-setup-special"' : '') + '>' + esc(r.Name) +
+                (r.special ? '' : '<span class="pgp-setup-members">' + r.Members + ' ' + (r.Members === 1 ? 'member' : 'members') + '</span>') +
+                (isAdmins ? '<span class="pgp-setup-members">always</span>' : '') + '</td>' +
+                '<td class="text-center"><input type="checkbox" data-kind="browse"' + (br ? ' checked' : '') + (up ? ' disabled' : '') + ' aria-label="Browse and download: ' + esc(r.Name) + '"></td>' +
+                '<td class="text-center"><input type="checkbox" data-kind="upload"' + (up ? ' checked' : '') + (isAdmins ? ' disabled' : '') + ' aria-label="Upload and edit: ' + esc(r.Name) + '"></td>' +
+                '</tr>';
+        }).join('');
+
+        el('pgp-setup-roles').innerHTML = html || '<tr><td colspan="3" class="text-muted">No roles match.</td></tr>';
+
+        var warn = [];
+        if (has(state.upload, ALL_USERS)) { warn.push('Upload and edit is open to everyone, including people who are not signed in.'); }
+        else if (has(state.upload, ALL_SIGNED_IN)) { warn.push('Upload and edit is open to every signed-in person.'); }
+        if (has(state.browse, ALL_USERS)) { warn.push('The gallery is open to everyone, including people who are not signed in.'); }
+        var w = el('pgp-setup-roles-warning');
+        w.innerHTML = warn.map(esc).join('<br>');
+        w.classList.toggle('pgp-setup-hide', !warn.length);
+    }
+
+    el('pgp-setup-roles').addEventListener('change', function (e) {
+        var box = e.target;
+        var row = box.closest('tr[data-guid]');
+        if (!row) { return; }
+        var guid = row.getAttribute('data-guid');
+        if (box.getAttribute('data-kind') === 'upload') {
+            toggle(state.upload, guid, box.checked);
+            if (box.checked) { toggle(state.browse, guid, true); }
+        } else {
+            toggle(state.browse, guid, box.checked);
+        }
+        el('pgp-setup-roles-result').textContent = 'Not saved yet.';
+        renderRoles();
+    });
+
+    el('pgp-setup-filter').addEventListener('input', renderRoles);
+    el('pgp-setup-only-chosen').addEventListener('change', renderRoles);
+
+    el('pgp-setup-save-roles').addEventListener('click', function () {
+        var button = this, out = el('pgp-setup-roles-result');
+        button.disabled = true;
+        out.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
+        request('POST', 'Roles', { Browse: state.browse, Upload: state.upload })
+            .then(function (r) {
+                out.innerHTML = '<span class="text-success"><i class="fa fa-check"></i> Saved.</span> ' +
+                    (r.Missing && r.Missing.length ? '<span class="text-warning">Not found: ' + esc(r.Missing.join(', ')) + '.</span>' : '');
+                return load(true);
+            })
+            .catch(function (e) { out.innerHTML = '<span class="text-danger">' + esc(e.message) + '</span>'; })
+            .then(function () { button.disabled = false; });
+    });
+
+    /* ---------- Load ---------- */
+
+    function load(keepMessages) {
+        return request('GET', 'Info').then(function (r) {
+            info = r;
+            state.browse = (r.Access.Browse || []).slice();
+            state.upload = (r.Access.Upload || []).slice();
+            renderChecks();
+            renderStorage();
+            renderRoles();
+            if (!keepMessages) { el('pgp-setup-roles-result').textContent = ''; }
+        }).catch(function (e) {
+            el('pgp-setup-checks').innerHTML = check('bad', 'Could not load setup', esc(e.message));
+        });
+    }
+
+    el('pgp-setup-reload').addEventListener('click', function () { load(); });
+    load();
+})();
+</script>

@@ -33,7 +33,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
     /// </summary>
     [RoutePrefix( "api/dev_uplands/PhotoGalleryPro" )]
     [Rock.SystemGuid.RestControllerGuid( SystemGuid.RestController )]
-    public class PhotoGalleryProController : ApiControllerBase
+    public partial class PhotoGalleryProController : ApiControllerBase
     {
         /// <summary>
         /// Reports whether the plugin is loaded, whether this server can process photos
