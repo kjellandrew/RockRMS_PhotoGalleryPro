@@ -1,0 +1,350 @@
+{%- comment -%} Inputs {%- endcomment -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign resizedTypeId = ConfigurationRigging.ResizedFileTypeId -%}
+{%- assign keywordTypeId = ConfigurationRigging.KeywordsDefinedTypeId -%}
+{%- assign audienceTypeId = ConfigurationRigging.AudienceDefinedTypeId -%}
+{%- assign detailWidth = ConfigurationRigging.DetailWidth | Default:720 -%}
+{%- assign guid = QueryString.guid | Remove:"'" | Trim | Default:'' -%}
+{%- assign saved = QueryString.saved | AsBoolean -%}
+{%- assign restored = QueryString.restored | AsBoolean -%}
+{%- comment -%} part=preview: only the preview block (it polls itself while the photo is processing) {%- endcomment -%}
+{%- assign part = QueryString.part | Default:'' -%}
+
+{%- comment -%}
+    Resolve the GUID to an Id within this File Type only (deleted = IsTemporary, not yet purged),
+    with its renditions and processing state.
+{%- endcomment -%}
+{%- sql guid:'x{{ guid }}' filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' -%}
+DECLARE @FileGuid uniqueidentifier = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier);
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @Attr TABLE ([Key] nvarchar(100), Id int);
+INSERT INTO @Attr ([Key], Id)
+SELECT [Key], Id FROM Attribute
+WHERE EntityTypeId = @BinaryFileEntityTypeId
+  AND EntityTypeQualifierColumn = 'BinaryFileTypeId'
+  AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10))
+  AND [Key] IN ('PgpThumbnail', 'PgpMidRes', 'PgpStatus', 'PgpStatusDetail', 'PgpDateTaken');
+
+SELECT TOP 1 bf.Id, bf.IsTemporary, bf.ModifiedDateTime,
+       ISNULL(LOWER(CAST(th.Guid AS varchar(36))), '') AS ThumbGuid,
+       th.Width AS ThumbWidth, th.Height AS ThumbHeight, th.FileSize AS ThumbSize,
+       FORMAT(th.ModifiedDateTime, 'yyyyMMddHHmmss') AS ThumbVersion,
+       ISNULL(LOWER(CAST(md.Guid AS varchar(36))), '') AS MidGuid,
+       md.Width AS MidWidth, md.Height AS MidHeight, md.FileSize AS MidSize,
+       FORMAT(md.ModifiedDateTime, 'yyyyMMddHHmmss') AS MidVersion,
+       ISNULL(st.Value, '') AS Status,
+       CASE WHEN ISJSON(sd.Value) = 1 THEN JSON_VALUE(sd.Value, '$.Error') END AS StatusError,
+       CASE WHEN ISJSON(sd.Value) = 1 THEN JSON_VALUE(sd.Value, '$.Metadata') END AS StatusMetadata,
+       CASE WHEN ISJSON(sd.Value) = 1 THEN JSON_VALUE(sd.Value, '$.Finished') END AS StatusFinished,
+       ISNULL(dt.Value, '') AS DateTaken
+FROM BinaryFile bf
+LEFT JOIN AttributeValue thv ON thv.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpThumbnail') AND thv.EntityId = bf.Id
+LEFT JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @resizedtypeid
+LEFT JOIN AttributeValue mdv ON mdv.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpMidRes') AND mdv.EntityId = bf.Id
+LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueidentifier) AND md.BinaryFileTypeId = @resizedtypeid
+LEFT JOIN AttributeValue st ON st.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatus') AND st.EntityId = bf.Id
+LEFT JOIN AttributeValue sd ON sd.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatusDetail') AND sd.EntityId = bf.Id
+LEFT JOIN AttributeValue dt ON dt.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpDateTaken') AND dt.EntityId = bf.Id
+WHERE bf.Guid = @FileGuid
+  AND bf.BinaryFileTypeId = @filetypeid;
+{%- endsql -%}
+{%- assign row = results | First -%}
+{%- assign fileId = row.Id | Default:0 -%}
+{%- assign isDeleted = row.IsTemporary | AsBoolean -%}
+{%- assign thumbGuid = row.ThumbGuid | Default:'' -%}
+{%- assign ready = false -%}{%- if thumbGuid != '' -%}{%- assign ready = true -%}{%- endif -%}
+{%- assign imageGuid = row.MidGuid | Default:guid -%}
+{%- assign imageVersion = row.MidVersion | Default:row.ThumbVersion -%}
+{%- assign status = row.Status | Default:'Pending' -%}
+
+{%- comment -%} Preview: the mid-res (or small original); a placeholder until the thumbnail exists {%- endcomment -%}
+{%- capture preview -%}
+{%- if ready -%}
+<a class="pgp-detail-preview" data-pgp-ready href="/GetFile.ashx?guid={{ guid }}" target="_blank" rel="noopener" title="Open original">
+    <img class="pgp-detail-img" src="/GetImage.ashx?guid={{ imageGuid }}&w={{ detailWidth }}&v={{ imageVersion }}" alt="">
+</a>
+{%- elsif status == 'Failed' -%}
+<div class="pgp-detail-preview pgp-detail-pending is-failed">
+    <span><i class="fa fa-exclamation-triangle"></i> Processing failed</span>
+    <small>{{ row.StatusError | Escape }}</small>
+    <button type="button" class="btn btn-default btn-xs pgp-reprocess" data-guid="{{ guid }}"><i class="fa fa-redo"></i> Retry</button>
+</div>
+{%- else -%}
+<div class="pgp-detail-preview pgp-detail-pending"
+     hx-get="^/photo-gallery-pro/detail?guid={{ guid }}&part=preview"
+     hx-trigger="every 4s"
+     hx-swap="outerHTML">
+    <span><i class="fa fa-spinner fa-spin"></i> Processing…</span>
+    <small>The preview appears when the thumbnail and mid-res files are ready.</small>
+</div>
+{%- endif -%}
+{%- endcapture -%}
+
+{%- if part == 'preview' -%}
+{%- if fileId != 0 -%}{{ preview }}{%- endif -%}
+{%- else -%}
+
+{%- comment -%} Option lists for the edit form {%- endcomment -%}
+{%- sql dt:'{{ keywordTypeId }}' return:'keywordOptions' -%}
+SELECT LOWER(CAST(Guid AS varchar(36))) AS Guid, Value
+FROM DefinedValue
+WHERE DefinedTypeId = @dt AND IsActive = 1
+ORDER BY Value;
+{%- endsql -%}
+{%- sql dt:'{{ audienceTypeId }}' return:'audienceOptions' -%}
+SELECT LOWER(CAST(Guid AS varchar(36))) AS Guid, Value
+FROM DefinedValue
+WHERE DefinedTypeId = @dt AND IsActive = 1
+ORDER BY [Order], Value;
+{%- endsql -%}
+
+{%- comment -%}
+    Event links: RelatedEntity rows (source = this photo, target = an Event Item Occurrence,
+    purpose key PHOTO-GALLERY-PRO-EVENT). Options: occurrences of active event items, most
+    recent first, plus any already linked.
+{%- endcomment -%}
+{%- sql fileid:'{{ fileId }}' return:'eventOptions' -%}
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
+DECLARE @Linked TABLE (Id int PRIMARY KEY);
+INSERT INTO @Linked (Id)
+SELECT TargetEntityId FROM RelatedEntity
+WHERE SourceEntityTypeId = @BinaryFileEntityTypeId AND SourceEntityId = @fileid
+  AND TargetEntityTypeId = @OccurrenceEntityTypeId AND PurposeKey = 'PHOTO-GALLERY-PRO-EVENT';
+
+SELECT TOP 750 LOWER(CAST(o.Guid AS varchar(36))) AS Guid,
+       ei.Name
+       + ISNULL(' · ' + c.Name, '')
+       + ISNULL(' · ' + NULLIF(LTRIM(o.Location), ''), '')
+       + ISNULL(' · ' + FORMAT(s.EffectiveStartDate, 'MMM d, yyyy')
+               + CASE WHEN s.EffectiveEndDate > s.EffectiveStartDate THEN ' – ' + FORMAT(s.EffectiveEndDate, 'MMM d, yyyy') ELSE '' END, '') AS Label,
+       CASE WHEN l.Id IS NULL THEN 0 ELSE 1 END AS IsLinked
+FROM EventItemOccurrence o
+INNER JOIN EventItem ei ON ei.Id = o.EventItemId
+LEFT JOIN Campus c ON c.Id = o.CampusId
+LEFT JOIN Schedule s ON s.Id = o.ScheduleId
+LEFT JOIN @Linked l ON l.Id = o.Id
+WHERE l.Id IS NOT NULL
+   OR (ei.IsActive = 1 AND (s.EffectiveEndDate IS NULL OR s.EffectiveEndDate >= DATEADD(year, -3, GETDATE())))
+-- Linked first, then events that have started (newest first), then upcoming ones (soonest first)
+ORDER BY CASE WHEN l.Id IS NOT NULL THEN 0
+              WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= GETDATE() THEN 1
+              ELSE 2 END,
+         CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= GETDATE()
+              THEN DATEDIFF(day, COALESCE(s.EffectiveStartDate, o.NextStartDateTime), GETDATE())
+              ELSE DATEDIFF(day, GETDATE(), COALESCE(s.EffectiveStartDate, o.NextStartDateTime)) END,
+         ei.Name;
+{%- endsql -%}
+
+{%- if fileId == 0 -%}
+<div class="pgp-detail-panel"><p class="pgp-empty">Image not found.</p></div>
+{%- else -%}
+{%- binaryfile id:'{{ fileId }}' -%}
+{%- assign kwRaw = binaryfile | Attribute:'PgpKeywords','RawValue' | Downcase -%}
+{%- assign audRaw = binaryfile | Attribute:'PgpAudience','RawValue' | Downcase -%}
+{%- assign ratingValue = binaryfile | Attribute:'PgpRating','RawValue' | AsDecimal | Default:0 | Floor | AsInteger -%}
+{%- if ratingValue < 0 or ratingValue > 5 -%}{%- assign ratingValue = 0 -%}{%- endif -%}
+{%- comment -%} IsPublic: shown on the external site unless explicitly No (blank = the default, Yes) {%- endcomment -%}
+{%- assign publicRaw = binaryfile | Attribute:'PgpIsPublic','RawValue' | Trim | Downcase -%}
+{%- assign isPublic = true -%}
+{%- if publicRaw == 'false' or publicRaw == 'no' or publicRaw == 'f' or publicRaw == 'n' or publicRaw == '0' -%}{%- assign isPublic = false -%}{%- endif -%}
+{%- assign sizeMb = binaryfile.FileSize | DividedBy:1048576,1 -%}
+{%- capture imageUrl -%}/GetImage.ashx?guid={{ imageGuid }}{%- endcapture -%}
+
+{%- comment -%} Staff download page (migration 7); the icon in the header opens it {%- endcomment -%}
+{%- assign downloadLink = 'Global' | Attribute:'InternalApplicationRoot' | RegExReplace:'/+$','' | Append:'/photo-download/' | Append:binaryfile.Guid -%}
+<div class="pgp-detail-panel" data-guid="{{ binaryfile.Guid }}">
+    <div class="pgp-detail-head">
+        <strong class="pgp-detail-name">{{ binaryfile.FileName | Escape }}</strong>
+        {%- unless isDeleted -%}
+        <a class="btn btn-primary btn-sm pgp-detail-download" href="{{ downloadLink }}" target="_blank" rel="noopener"
+           title="Download page (pick a size; staff can use this link; downloads are logged)" aria-label="Open the download page"><i class="fa fa-download"></i></a>
+        {%- endunless -%}
+        <button type="button" class="pgp-close" aria-label="Close"
+                onclick="this.closest('#pgp-detail').innerHTML='';">&times;</button>
+    </div>
+
+    {{ preview }}
+
+    {%- comment -%} Details rollup: file facts and the download log, closed by default {%- endcomment -%}
+    <details class="pgp-meta-wrap">
+        <summary>View details</summary>
+        <dl class="pgp-meta">
+            <dt>Original</dt><dd>{{ binaryfile.Width }} × {{ binaryfile.Height }} · {{ sizeMb }} MB</dd>
+            <dt>Uploaded</dt><dd>{{ binaryfile.CreatedDateTime | Date:'MMM d, yyyy' }}</dd>
+            {%- if row.DateTaken != '' -%}<dt>Taken</dt><dd>{{ row.DateTaken | Date:'MMM d, yyyy h:mm tt' }}</dd>{%- endif -%}
+            {%- if ready -%}
+            <dt>Thumbnail</dt><dd>{{ row.ThumbWidth }} × {{ row.ThumbHeight }} · {{ row.ThumbSize | DividedBy:1024,0 }} KB</dd>
+            <dt>Mid-res</dt><dd>{% if row.MidGuid != '' %}{{ row.MidWidth }} × {{ row.MidHeight }} · {{ row.MidSize | DividedBy:1024,0 }} KB{% else %}Not needed (original is 3840 px or smaller){% endif %}</dd>
+            {%- endif -%}
+            <dt>Processing</dt><dd>{{ status }}{% if row.StatusFinished and status == 'Ready' %} · {{ row.StatusFinished | Date:'MMM d, h:mm tt' }}{% endif %}{% if row.StatusMetadata %}<br><small>Metadata: {{ row.StatusMetadata | Escape }}</small>{% endif %}</dd>
+        </dl>
+    {%- comment -%} Download log: Rock interactions in the "Photo Gallery Pro Downloads" channel, newest first {%- endcomment -%}
+    {%- sql fileid:'{{ fileId }}' return:'downloads' -%}
+SELECT TOP 6
+       i.InteractionDateTime, i.InteractionSummary,
+       ISNULL(NULLIF(p.NickName, ''), p.FirstName) + ' ' + p.LastName AS PersonName,
+       COUNT(*) OVER () AS Total
+FROM InteractionChannel ch
+INNER JOIN InteractionComponent c ON c.InteractionChannelId = ch.Id AND c.EntityId = @fileid
+INNER JOIN Interaction i ON i.InteractionComponentId = c.Id
+LEFT JOIN PersonAlias pa ON pa.Id = i.PersonAliasId
+LEFT JOIN Person p ON p.Id = pa.PersonId
+WHERE ch.Guid = '07ac777b-4939-4f47-8f8f-d9f4a7eb5517'
+ORDER BY i.InteractionDateTime DESC;
+    {%- endsql -%}
+    {%- assign downloadCount = downloads | Size -%}
+    {%- if downloadCount > 0 -%}
+    {%- assign firstDownload = downloads | First -%}
+        <div class="pgp-downloads">
+        <span class="pgp-copy-label">Downloads ({{ firstDownload.Total }})</span>
+        <ul>
+            {%- for d in downloads limit:5 -%}
+            <li><span>{{ d.PersonName | Default:'Unknown' | Escape }}</span><span>{{ d.InteractionSummary | Escape }}</span><span>{{ d.InteractionDateTime | Date:'MMM d, yyyy h:mm tt' }}</span></li>
+            {%- endfor -%}
+        </ul>
+    </div>
+    {%- endif -%}
+    </details>
+
+    {%- if isDeleted -%}
+    <div class="alert alert-warning pgp-deleted-note">
+        <strong><i class="fa fa-trash"></i> Deleted {{ row.ModifiedDateTime | Date:'MMM d, yyyy h:mm tt' }}.</strong>
+        Rock removes it permanently at the first cleanup run after {{ row.ModifiedDateTime | DateAdd:1,'d' | Date:'MMM d, h:mm tt' }}.
+        Recover it to put it back with the same GUID, keywords, and audience.
+    </div>
+    <div class="pgp-detail-foot">
+        <button type="button" class="btn btn-primary btn-sm pgp-restore"
+                hx-post="^/photo-gallery-pro/restore"
+                hx-vals='{"guid": "{{ binaryfile.Guid }}"}'
+                hx-target="#pgp-detail"
+                hx-on::before-request="this.disabled = true;"
+                hx-on::after-request="this.disabled = false;">
+            <i class="fa fa-undo"></i> Recover
+        </button>
+    </div>
+    {%- else -%}
+
+    {%- comment -%} Rating saves on click through the rate endpoint (not part of Save) {%- endcomment -%}
+    <div class="form-group pgp-rating-field">
+        <span class="control-label">Rating</span>
+        <div class="pgp-rating-input" role="radiogroup" aria-label="Rating">
+            <label class="pgp-rate-opt is-none" title="No rating"><input type="radio" name="pgp-rating" value="0"{% if ratingValue == 0 %} checked{% endif %}><span>&#8856;</span></label>
+            {%- for i in (1..5) -%}
+            <label class="pgp-rate-opt" title="{{ i }} star{% if i > 1 %}s{% endif %}"><input type="radio" name="pgp-rating" value="{{ i }}"{% if ratingValue == i %} checked{% endif %}><span>&#9733;</span></label>
+            {%- endfor -%}
+        </div>
+    </div>
+
+    <lava-form class="pgp-edit">
+        <input type="hidden" name="guid" value="{{ binaryfile.Guid }}">
+
+        <div class="form-group">
+            <label class="control-label" for="pgp-desc">Description</label>
+            <textarea id="pgp-desc" name="description" class="form-control" rows="2">{{ binaryfile.Description | Escape }}</textarea>
+        </div>
+
+        <div class="form-group">
+            <label class="control-label">Events</label>
+            {%- comment -%} eventsposted tells update.lava the list was on the form (an empty list then removes every link) {%- endcomment -%}
+            <input type="hidden" name="eventsposted" value="1">
+            <select name="events" class="form-control pgp-chosen" multiple data-placeholder="Choose event occurrences">
+                {%- for ev in eventOptions -%}
+                <option value="{{ ev.Guid }}"{% if ev.IsLinked == 1 %} selected{% endif %}>{{ ev.Label | Escape }}</option>
+                {%- endfor -%}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="control-label">Keywords</label>
+            {%- comment -%}
+                Long-list picker (Chosen). Typing a keyword that isn't listed and pressing Enter adds it
+                (content.lava): it shows as selected and goes to update.lava in newkeywords, which
+                matches or creates the Defined Value (lowercase).
+            {%- endcomment -%}
+            <select name="keywords" class="form-control pgp-chosen" multiple data-allow-add="newkeywords" data-placeholder="Choose or type keywords">
+                {%- for dv in keywordOptions -%}
+                <option value="{{ dv.Guid }}"{% if kwRaw contains dv.Guid %} selected{% endif %}>{{ dv.Value | Escape }}</option>
+                {%- endfor -%}
+            </select>
+            <input type="hidden" name="newkeywords" value="">
+        </div>
+
+        <div class="form-group">
+            <label class="control-label">Audience</label>
+            <select name="audience" class="form-control pgp-chosen" multiple data-placeholder="Choose audiences">
+                {%- for dv in audienceOptions -%}
+                <option value="{{ dv.Guid }}"{% if audRaw contains dv.Guid %} selected{% endif %}>{{ dv.Value | Escape }}</option>
+                {%- endfor -%}
+            </select>
+        </div>
+
+        {%- comment -%} Rock toggle markup (Boolean attribute, Toggle control); the hidden input carries the value {%- endcomment -%}
+        {%- capture toggleClick -%}const g=this.closest('.toggle-container');g.querySelectorAll('.btn').forEach(b=>{const on=b===this;b.classList.toggle('active',on);b.classList.toggle('btn-primary',on);b.classList.toggle('btn-default',!on);});g.querySelector('input').value=this.dataset.value;this.closest('.pgp-edit').dataset.dirty='1';{%- endcapture -%}
+        <div class="form-group rock-toggle pgp-public-field">
+            <span class="control-label">Public</span>
+            <div class="toggle-container">
+                <input type="hidden" name="ispublic" value="{% if isPublic %}True{% else %}False{% endif %}">
+                <div class="btn-group btn-toggle">
+                    <button type="button" class="btn btn-xs {% if isPublic %}btn-primary active{% else %}btn-default{% endif %}" data-value="True" onclick="{{ toggleClick }}">Yes</button>
+                    <button type="button" class="btn btn-xs {% if isPublic %}btn-default{% else %}btn-primary active{% endif %}" data-value="False" onclick="{{ toggleClick }}">No</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="pgp-status">{% if saved %}<div class="pgp-saved"><i class="fa fa-check"></i> Saved</div>{% elsif restored %}<div class="pgp-saved"><i class="fa fa-check"></i> Recovered</div>{% endif %}</div>
+        <button type="button" class="btn btn-primary btn-sm pgp-save"
+                hx-post="^/photo-gallery-pro/update"
+                hx-include="closest lava-form"
+                hx-target="#pgp-status"
+                hx-on::before-request="this.classList.add('is-busy'); this.disabled = true;"
+                hx-on::after-request="this.classList.remove('is-busy'); this.disabled = false; this.closest('.pgp-edit').dataset.dirty = '';">
+            <span class="pgp-save-label">Save</span>
+            <span class="pgp-save-busy"><i class="fa fa-spinner fa-spin"></i> Saving…</span>
+        </button>
+    </lava-form>
+
+    <div class="pgp-copy">
+        <span class="pgp-copy-label">GUID</span>
+        <div class="pgp-copy-row">
+            <code>{{ binaryfile.Guid }}</code>
+            <button type="button" class="btn btn-default btn-xs" data-copy="{{ binaryfile.Guid }}"
+                    onclick="navigator.clipboard.writeText(this.dataset.copy);this.textContent='Copied';">Copy</button>
+        </div>
+        {%- if ready -%}
+        <span class="pgp-copy-label">Image URL</span>
+        <div class="pgp-copy-row">
+            <code>{{ imageUrl }}</code>
+            <button type="button" class="btn btn-default btn-xs pgp-url-open"
+                    data-guid="{{ binaryfile.Guid }}"
+                    data-image="{{ imageGuid }}"
+                    data-name="{{ binaryfile.FileName | Escape }}"
+                    data-width="{{ binaryfile.Width }}"
+                    data-height="{{ binaryfile.Height }}"><i class="fa fa-link"></i> Build URL</button>
+        </div>
+        {%- endif -%}
+    </div>
+
+    <div class="pgp-detail-foot">
+        {%- if ready -%}
+        <button type="button" class="btn btn-link btn-sm pgp-reprocess" data-guid="{{ binaryfile.Guid }}"
+                title="Make the thumbnail and mid-res again (same GUIDs) and fill blank fields from the file's metadata">
+            <i class="fa fa-redo"></i> Reprocess
+        </button>
+        {%- endif -%}
+        <button type="button" class="btn btn-default btn-sm pgp-delete"
+                hx-post="^/photo-gallery-pro/delete"
+                hx-vals='{"guid": "{{ binaryfile.Guid }}"}'
+                hx-target="#pgp-detail"
+                hx-confirm="Delete {{ binaryfile.FileName | Escape }}?&#10;&#10;Pages that use this image will show a broken image."
+                hx-on::before-request="this.classList.add('is-busy'); this.disabled = true;"
+                hx-on::after-request="this.classList.remove('is-busy'); this.disabled = false;">
+            <span class="pgp-delete-label"><i class="fa fa-trash"></i> Delete</span>
+            <span class="pgp-delete-busy"><i class="fa fa-spinner fa-spin"></i> Deleting…</span>
+        </button>
+    </div>
+    {%- endif -%}
+</div>
+{%- endbinaryfile -%}
+{%- endif -%}
+{%- endif -%}

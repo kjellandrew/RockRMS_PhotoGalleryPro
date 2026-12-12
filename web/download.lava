@@ -1,0 +1,142 @@
+{%- comment -%}
+    Photo Download page (HTML Content block, route photo-download/{PhotoGuid}; migration 7).
+    Shows the photo and one button per size it can offer. Each button goes to the plugin's
+    Download action, which logs the download as a Rock interaction and then hands the file to
+    GetFile.ashx / GetImage.ashx. Page View security (staff roles) decides who gets here.
+    Sizes: Thumb (processed thumbnail), Medium (1920 px long edge, when the original is larger),
+    Large (the 3840 px mid-res, when one was made), Original (always).
+{%- endcomment -%}
+{%- assign photoGuid = PageParameter.PhotoGuid | Default:PageParameter.guid | Remove:"'" | Trim | Default:'' -%}
+{%- assign mediumEdge = 1920 -%}
+
+{%- sql guid:'x{{ photoGuid }}' -%}
+DECLARE @FileGuid uniqueidentifier = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier);
+DECLARE @FileTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '83deab58-3e98-430b-ad2a-90b8fbe0c3ff');
+DECLARE @ResizedTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '1fb2d8d9-8015-4adc-931b-54c770b70c35');
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
+DECLARE @Attr TABLE ([Key] nvarchar(100), Id int);
+INSERT INTO @Attr ([Key], Id)
+SELECT [Key], Id FROM Attribute
+WHERE EntityTypeId = @BinaryFileEntityTypeId
+  AND EntityTypeQualifierColumn = 'BinaryFileTypeId'
+  AND EntityTypeQualifierValue = CAST(@FileTypeId AS varchar(10))
+  AND [Key] IN ('PgpThumbnail', 'PgpMidRes');
+
+SELECT TOP 1
+       LOWER(CAST(bf.Guid AS varchar(36))) AS Guid, bf.FileName, bf.Description,
+       ISNULL(bf.Width, 0) AS Width, ISNULL(bf.Height, 0) AS Height,
+       CASE WHEN ISNULL(bf.Width, 0) >= ISNULL(bf.Height, 0) THEN ISNULL(bf.Width, 0) ELSE ISNULL(bf.Height, 0) END AS LongEdge,
+       bf.FileSize,
+       ISNULL(LOWER(CAST(th.Guid AS varchar(36))), '') AS ThumbGuid,
+       th.Width AS ThumbWidth, th.Height AS ThumbHeight, th.FileSize AS ThumbSize,
+       FORMAT(th.ModifiedDateTime, 'yyyyMMddHHmmss') AS ThumbVersion,
+       ISNULL(LOWER(CAST(md.Guid AS varchar(36))), '') AS MidGuid,
+       md.Width AS MidWidth, md.Height AS MidHeight, md.FileSize AS MidSize,
+       FORMAT(md.ModifiedDateTime, 'yyyyMMddHHmmss') AS MidVersion,
+       STUFF((SELECT N' · ' + e.Name FROM (
+                  SELECT ei.Name, MAX(COALESCE(s.EffectiveStartDate, o.NextStartDateTime)) AS StartsOn
+                  FROM RelatedEntity re
+                  INNER JOIN EventItemOccurrence o ON o.Id = re.TargetEntityId
+                  INNER JOIN EventItem ei ON ei.Id = o.EventItemId
+                  LEFT JOIN Schedule s ON s.Id = o.ScheduleId
+                  WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.SourceEntityId = bf.Id
+                    AND re.TargetEntityTypeId = @OccurrenceEntityTypeId AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
+                  GROUP BY ei.Name) e
+              ORDER BY e.StartsOn DESC
+              FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 3, '') AS EventNames
+FROM BinaryFile bf
+LEFT JOIN AttributeValue thv ON thv.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpThumbnail') AND thv.EntityId = bf.Id
+LEFT JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @ResizedTypeId
+LEFT JOIN AttributeValue mdv ON mdv.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpMidRes') AND mdv.EntityId = bf.Id
+LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueidentifier) AND md.BinaryFileTypeId = @ResizedTypeId
+WHERE bf.Guid = @FileGuid
+  AND bf.BinaryFileTypeId = @FileTypeId
+  AND bf.IsTemporary = 0;
+{%- endsql -%}
+{%- assign photo = results | First -%}
+{%- assign longEdge = photo.LongEdge | AsInteger | Default:0 -%}
+{%- assign thumbGuid = photo.ThumbGuid | Default:'' -%}
+{%- assign midGuid = photo.MidGuid | Default:'' -%}
+{%- assign downloadUrl = '/api/dev_uplands/PhotoGalleryPro/Download?guid=' | Append:photo.Guid | Append:'&size=' -%}
+{%- assign baseName = photo.FileName | Default:'photo' | RegExReplace:'[.][^.]*$','' -%}
+
+{%- comment -%} Markup {%- endcomment -%}
+<div class="pgp-dl">
+{%- if photo == null or photo.Guid == null -%}
+    <div class="alert alert-warning">This photo isn't available. It may have been deleted, or the link is incomplete.</div>
+{%- else -%}
+    <div class="pgp-dl-media">
+        {%- if thumbGuid != '' -%}
+        {%- assign previewGuid = midGuid | Default:photo.Guid -%}
+        {%- assign previewVersion = photo.MidVersion | Default:photo.ThumbVersion -%}
+        <img src="/GetImage.ashx?guid={{ previewGuid }}&w=1200&v={{ previewVersion }}" alt="{{ photo.Description | Default:photo.FileName | Escape }}">
+        {%- else -%}
+        <div class="pgp-dl-pending"><i class="fa fa-spinner"></i> This photo is still being processed. The original can be downloaded now; other sizes appear once it's done.</div>
+        {%- endif -%}
+    </div>
+
+    <div class="pgp-dl-info">
+        <h1 class="pgp-dl-title">{{ photo.FileName | Escape }}</h1>
+        {%- if photo.Description != empty and photo.Description != null -%}<p class="pgp-dl-desc">{{ photo.Description | Escape }}</p>{%- endif -%}
+        {%- if photo.EventNames != empty and photo.EventNames != null -%}<p class="pgp-dl-events"><i class="fa fa-calendar-alt"></i> {{ photo.EventNames | Escape }}</p>{%- endif -%}
+
+        <h2 class="pgp-dl-heading">Download</h2>
+        <div class="pgp-dl-sizes">
+            {%- if thumbGuid != '' -%}
+            <a class="pgp-dl-size" href="{{ downloadUrl }}thumb" download="{{ baseName | Escape }}_thumb.jpg">
+                <span class="pgp-dl-size-name">Thumb</span>
+                <span class="pgp-dl-size-meta">{{ photo.ThumbWidth }} × {{ photo.ThumbHeight }} · {{ photo.ThumbSize | DividedBy:1024,0 }} KB</span>
+                <i class="fa fa-download"></i>
+            </a>
+            {%- endif -%}
+            {%- if thumbGuid != '' and longEdge > mediumEdge -%}
+            {%- assign mediumWidth = photo.Width | Times:mediumEdge | DividedBy:longEdge,0 -%}
+            {%- assign mediumHeight = photo.Height | Times:mediumEdge | DividedBy:longEdge,0 -%}
+            <a class="pgp-dl-size" href="{{ downloadUrl }}medium" download="{{ baseName | Escape }}_{{ mediumEdge }}.jpg">
+                <span class="pgp-dl-size-name">Medium</span>
+                <span class="pgp-dl-size-meta">{{ mediumWidth }} × {{ mediumHeight }} · for web and screens</span>
+                <i class="fa fa-download"></i>
+            </a>
+            {%- endif -%}
+            {%- if midGuid != '' -%}
+            <a class="pgp-dl-size" href="{{ downloadUrl }}large" download="{{ baseName | Escape }}_large.jpg">
+                <span class="pgp-dl-size-name">Large</span>
+                <span class="pgp-dl-size-meta">{{ photo.MidWidth }} × {{ photo.MidHeight }} · {{ photo.MidSize | DividedBy:1048576,1 }} MB</span>
+                <i class="fa fa-download"></i>
+            </a>
+            {%- endif -%}
+            <a class="pgp-dl-size" href="{{ downloadUrl }}original" download="{{ photo.FileName | Escape }}">
+                <span class="pgp-dl-size-name">Original</span>
+                <span class="pgp-dl-size-meta">{{ photo.Width }} × {{ photo.Height }} · {{ photo.FileSize | DividedBy:1048576,1 }} MB · for print</span>
+                <i class="fa fa-download"></i>
+            </a>
+        </div>
+        <p class="pgp-dl-note">Downloads are logged with your name.</p>
+    </div>
+{%- endif -%}
+</div>
+
+{% stylesheet %}
+.pgp-dl { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 24px; align-items: start; }
+@media (max-width: 991px) { .pgp-dl { grid-template-columns: 1fr; } }
+.pgp-dl-media img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.pgp-dl-pending { padding: 48px 24px; border-radius: 6px; text-align: center; background: var(--color-interface-softer, #f3f3f6); }
+.pgp-dl-title { margin: 0 0 8px; font-size: 22px; word-break: break-word; }
+.pgp-dl-desc { margin: 0 0 8px; }
+.pgp-dl-events { margin: 0 0 8px; opacity: .8; }
+.pgp-dl-heading { margin: 20px 0 10px; font-size: 16px; }
+.pgp-dl-sizes { display: flex; flex-direction: column; gap: 8px; }
+.pgp-dl-size {
+    display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 12px;
+    padding: 12px 14px; border-radius: 6px; text-decoration: none !important;
+    color: var(--color-interface-strong, #3d444d);
+    border: 1px solid var(--color-interface-soft, #d9d9e3);
+    background: var(--color-interface-softest, #fff);
+}
+.pgp-dl-size:hover { border-color: var(--color-primary, #ee7725); }
+.pgp-dl-size-name { font-weight: 600; }
+.pgp-dl-size-meta { font-size: 13px; opacity: .8; }
+.pgp-dl-size .fa { color: var(--color-primary, #ee7725); }
+.pgp-dl-note { margin-top: 12px; font-size: 12px; opacity: .7; }
+{% endstylesheet %}

@@ -1,0 +1,53 @@
+{%- comment -%} Inputs {%- endcomment -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign fileGuid = Form.guid | Remove:"'" | Trim | Default:'' -%}
+
+{%- comment -%} The file must belong to this File Type and still be live {%- endcomment -%}
+{%- sql guid:'x{{ fileGuid }}' filetypeid:'{{ fileTypeId }}' return:'fileRows' -%}
+SELECT TOP 1 Id, FileName FROM BinaryFile
+WHERE Guid = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier)
+  AND BinaryFileTypeId = @filetypeid
+  AND IsTemporary = 0;
+{%- endsql -%}
+{%- assign fileRowCount = fileRows | Size -%}
+{%- assign fileRow = fileRows | First -%}
+
+{%- comment -%}
+    Mark as temporary instead of hard-deleting. It leaves the gallery at once, and the
+    Rock Cleanup job removes the record and its blob after a day (ModifiedDateTime).
+    Written with SQL: saving the BinaryFile through Rock makes it download and decode the
+    whole original. The thumbnail and mid-res stay; the plugin removes them once the
+    original is purged.
+{%- endcomment -%}
+{%- assign deleteSuccess = false -%}
+{%- if fileRowCount == 1 -%}
+    {%- sql statement:'command' id:'{{ fileRow.Id }}' return:'changedRows' -%}
+UPDATE BinaryFile SET IsTemporary = 1, ModifiedDateTime = GETDATE() WHERE Id = @id AND IsTemporary = 0;
+    {%- endsql -%}
+    {%- if changedRows == 1 -%}{%- assign deleteSuccess = true -%}{%- endif -%}
+{%- endif -%}
+
+{%- comment -%}
+    Response (swapped into #pgp-detail).
+    Success: only a marker. content.lava closes the panel, refreshes the gallery,
+    and shows a modal with an Undo button.
+{%- endcomment -%}
+{%- if deleteSuccess -%}
+<div data-pgp-deleted data-guid="{{ fileGuid | Escape }}" data-name="{{ fileRow.FileName | Default:'Image' | Escape }}"></div>
+{%- else -%}
+<div class="pgp-detail-panel">
+    <div class="pgp-detail-head">
+        <strong class="pgp-detail-name">{{ fileRow.FileName | Default:'Image' | Escape }}</strong>
+        <button type="button" class="pgp-close" aria-label="Close"
+                onclick="this.closest('#pgp-detail').innerHTML='';">&times;</button>
+    </div>
+    {%- if fileRowCount != 1 -%}
+    <div class="alert alert-warning">Image not found. It may already have been deleted.</div>
+    {%- else -%}
+    <div class="alert alert-warning"><strong>Delete failed.</strong></div>
+    <button type="button" class="btn btn-default btn-sm"
+            hx-get="^/photo-gallery-pro/detail?guid={{ fileGuid | EscapeDataString }}"
+            hx-target="#pgp-detail">Back</button>
+    {%- endif -%}
+</div>
+{%- endif -%}

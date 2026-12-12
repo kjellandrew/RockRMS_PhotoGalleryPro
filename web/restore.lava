@@ -1,0 +1,45 @@
+{%- comment -%} Inputs {%- endcomment -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign fileGuid = Form.guid | Remove:"'" | Trim | Default:'' -%}
+
+{%- comment -%} The file must belong to this File Type and still be deleted (temporary, not yet purged) {%- endcomment -%}
+{%- sql guid:'x{{ fileGuid }}' filetypeid:'{{ fileTypeId }}' return:'fileRows' -%}
+SELECT TOP 1 Id, FileName FROM BinaryFile
+WHERE Guid = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier)
+  AND BinaryFileTypeId = @filetypeid
+  AND IsTemporary = 1;
+{%- endsql -%}
+{%- assign fileRowCount = fileRows | Size -%}
+{%- assign fileRow = fileRows | First -%}
+
+{%- comment -%} Restore = clear IsTemporary, with SQL for the same reason as delete.lava {%- endcomment -%}
+{%- assign restoreSuccess = false -%}
+{%- if fileRowCount == 1 -%}
+    {%- sql statement:'command' id:'{{ fileRow.Id }}' return:'changedRows' -%}
+UPDATE BinaryFile SET IsTemporary = 0, ModifiedDateTime = GETDATE() WHERE Id = @id AND IsTemporary = 1;
+    {%- endsql -%}
+    {%- if changedRows == 1 -%}{%- assign restoreSuccess = true -%}{%- endif -%}
+{%- endif -%}
+
+{%- comment -%} Response (swapped into #pgp-detail) {%- endcomment -%}
+{%- if restoreSuccess -%}
+<div class="pgp-detail-panel" data-pgp-restored
+     hx-get="^/photo-gallery-pro/detail?guid={{ fileGuid | EscapeDataString }}&restored=1"
+     hx-trigger="load"
+     hx-target="#pgp-detail">
+    <p><i class="fa fa-spinner fa-spin"></i> Recovered. Loading…</p>
+</div>
+{%- else -%}
+<div class="pgp-detail-panel">
+    <div class="pgp-detail-head">
+        <strong class="pgp-detail-name">{{ fileRow.FileName | Default:'Image' | Escape }}</strong>
+        <button type="button" class="pgp-close" aria-label="Close"
+                onclick="this.closest('#pgp-detail').innerHTML='';">&times;</button>
+    </div>
+    {%- if fileRowCount != 1 -%}
+    <div class="alert alert-warning">Image not found. It may already be recovered or permanently removed.</div>
+    {%- else -%}
+    <div class="alert alert-warning"><strong>Recover failed.</strong></div>
+    {%- endif -%}
+</div>
+{%- endif -%}

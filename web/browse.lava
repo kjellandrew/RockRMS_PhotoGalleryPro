@@ -1,0 +1,436 @@
+{%- comment -%} Inputs {%- endcomment -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign resizedTypeId = ConfigurationRigging.ResizedFileTypeId -%}
+{%- assign keywordTypeId = ConfigurationRigging.KeywordsDefinedTypeId -%}
+{%- assign audienceTypeId = ConfigurationRigging.AudienceDefinedTypeId -%}
+{%- assign pageSize = ConfigurationRigging.PageSize | AsInteger | Default:48 -%}
+{%- assign stripWidth = ConfigurationRigging.StripWidth | Default:160 -%}
+{%- assign previewWidth = ConfigurationRigging.PreviewWidth | Default:1600 -%}
+{%- assign lowResMaxEdge = 500 -%}
+{%- assign highResMinEdge = 1921 -%}
+{%- comment -%}
+    status=1&guids=a,b,c: processing check for the tiles still processing (content.lava polls it,
+    one request for all of them). Replies one <i data-guid data-state="Ready|Failed|Pending"> per
+    photo. Light query with NOLOCK hints, so it never waits on the processing job's writes.
+{%- endcomment -%}
+{%- assign statusParam = QueryString.status | AsBoolean -%}
+{%- if statusParam -%}
+{%- assign statusGuids = QueryString.guids | Remove:"'" | Remove:' ' | Truncate:3800,'' | Default:'' -%}
+{%- sql list:'x{{ statusGuids }}' filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' -%}
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE EntityTypeId = @BinaryFileEntityTypeId
+    AND EntityTypeQualifierColumn = 'BinaryFileTypeId' AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10)) AND [Key] = 'PgpThumbnail');
+DECLARE @StatusAttributeId int = (SELECT Id FROM Attribute WHERE EntityTypeId = @BinaryFileEntityTypeId
+    AND EntityTypeQualifierColumn = 'BinaryFileTypeId' AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10)) AND [Key] = 'PgpStatus');
+SELECT TOP 100 LOWER(CAST(bf.Guid AS varchar(36))) AS Guid,
+       CASE WHEN th.Id IS NOT NULL THEN 'Ready' WHEN st.Value = 'Failed' THEN 'Failed' ELSE 'Pending' END AS State
+FROM BinaryFile bf WITH (NOLOCK)
+LEFT JOIN AttributeValue thv WITH (NOLOCK) ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = bf.Id
+LEFT JOIN BinaryFile th WITH (NOLOCK) ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @resizedtypeid
+LEFT JOIN AttributeValue st WITH (NOLOCK) ON st.AttributeId = @StatusAttributeId AND st.EntityId = bf.Id
+WHERE bf.BinaryFileTypeId = @filetypeid
+  AND ',' + SUBSTRING(@list, 2, 4000) + ',' LIKE '%,' + CAST(bf.Guid AS varchar(36)) + ',%';
+{%- endsql -%}
+<div class="pgp-status-reply">{%- for r in results -%}<i data-guid="{{ r.Guid }}" data-state="{{ r.State }}"></i>{%- endfor -%}</div>
+{%- else -%}
+{%- assign page = QueryString.page | AsInteger | Default:1 -%}
+{%- if page < 1 -%}{%- assign page = 1 -%}{%- endif -%}
+{%- comment -%} Apostrophes are dropped (they would break the sql tag's quoting); the SQL drops them from values too, so "men's" still matches {%- endcomment -%}
+{%- assign q = QueryString.q | Remove:"'" | RegExReplace:'[ ]+',' ' | Trim | Default:'' -%}
+
+{%- comment -%}
+    single=1&guid=…: one tile only (no count, no paging). A tile that is still processing
+    polls this and replaces itself once the thumbnail is ready.
+{%- endcomment -%}
+{%- comment -%} AsBoolean gives null (not false) for a missing value, so flags are set explicitly {%- endcomment -%}
+{%- assign single = false -%}
+{%- assign singleParam = QueryString.single | AsBoolean -%}
+{%- if singleParam -%}{%- assign single = true -%}{%- endif -%}
+{%- assign singleGuid = '' -%}
+{%- if single -%}{%- assign singleGuid = QueryString.guid | Remove:"'" | Trim | Default:'' -%}{%- endif -%}
+
+{%- comment -%}
+    Search: up to 5 words, every word must match. scope picks the fields:
+    tags (default) = keywords + audience, keywords, audience, events (linked event names),
+    description, all (+ events, description, file name).
+    Keywords and audience match whole words ("men" never finds "women"); description and file name match anywhere.
+{%- endcomment -%}
+{%- assign scope = QueryString.scope | Default:'tags' -%}
+{%- assign scopeValues = 'tags,keywords,audience,events,description,all' | Split:',' -%}
+{%- unless scopeValues contains scope -%}{%- assign scope = 'tags' -%}{%- endunless -%}
+{%- assign words = q | Split:' ' -%}
+{%- assign w1 = words[0] | Default:'' -%}
+{%- assign w2 = words[1] | Default:'' -%}
+{%- assign w3 = words[2] | Default:'' -%}
+{%- assign w4 = words[3] | Default:'' -%}
+{%- assign w5 = words[4] | Default:'' -%}
+{%- assign keyword = QueryString.keyword | Remove:"'" | Trim | Default:'' -%}
+{%- assign audience = QueryString.audience | Remove:"'" | Trim | Default:'' -%}
+{%- comment -%} event = an Event Item Occurrence Guid: only photos linked to it {%- endcomment -%}
+{%- assign eventGuid = QueryString.event | Remove:"'" | Trim | Default:'' -%}
+{%- assign sort = QueryString.sort | Default:'newest' -%}
+{%- if sort != 'oldest' and sort != 'name' -%}{%- assign sort = 'newest' -%}{%- endif -%}
+{%- assign view = QueryString.view | Default:'grid' -%}
+{%- if view != 'filmstrip' and view != 'picker' -%}{%- assign view = 'grid' -%}{%- endif -%}
+{%- assign deleted = false -%}
+{%- assign deletedParam = QueryString.deleted | AsBoolean -%}
+{%- if deletedParam -%}{%- assign deleted = true -%}{%- endif -%}
+{%- if view == 'picker' or single -%}{%- assign deleted = false -%}{%- endif -%}
+{%- assign deletedFlag = 0 -%}{%- if deleted -%}{%- assign deletedFlag = 1 -%}{%- endif -%}
+
+{%- comment -%} Rating filter: rating 0-5 (blank = off), ratingop gte | eq | lte {%- endcomment -%}
+{%- assign ratingValues = '0,1,2,3,4,5' | Split:',' -%}
+{%- assign rating = QueryString.rating | Trim | Default:'' -%}
+{%- unless ratingValues contains rating -%}{%- assign rating = '' -%}{%- endunless -%}
+{%- assign ratingOp = QueryString.ratingop | Default:'gte' -%}
+{%- if ratingOp != 'eq' and ratingOp != 'lte' -%}{%- assign ratingOp = 'gte' -%}{%- endif -%}
+
+{%- assign offset = page | Minus:1 | Times:pageSize -%}
+{%- assign take = pageSize | Plus:1 -%}
+
+{%- comment -%}
+    Query: one extra row tells us whether another page exists.
+    Values that may be blank are passed with an x prefix (the sql tag skips an empty
+    value) and the SQL strips it.
+    ThumbGuid / MidGuid are the renditions in the Resized File Type. Their ModifiedDateTime
+    versions the URL, because browsers keep GetImage.ashx responses for a year and a
+    reprocess replaces the content under the same GUID.
+{%- endcomment -%}
+{%- sql filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' keywordtypeid:'{{ keywordTypeId }}' audiencetypeid:'{{ audienceTypeId }}' scope:'{{ scope }}' w1:'x{{ w1 }}' w2:'x{{ w2 }}' w3:'x{{ w3 }}' w4:'x{{ w4 }}' w5:'x{{ w5 }}' keyword:'x{{ keyword }}' audience:'x{{ audience }}' event:'x{{ eventGuid }}' sort:'{{ sort }}' deleted:'{{ deletedFlag }}' rating:'x{{ rating }}' ratingop:'{{ ratingOp }}' view:'{{ view }}' guid:'x{{ singleGuid }}' offset:'{{ offset }}' take:'{{ take }}' -%}
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @Attr TABLE ([Key] nvarchar(100), Id int);
+INSERT INTO @Attr ([Key], Id)
+SELECT [Key], Id FROM Attribute
+WHERE EntityTypeId = @BinaryFileEntityTypeId
+  AND EntityTypeQualifierColumn = 'BinaryFileTypeId'
+  AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10))
+  AND [Key] IN ('PgpKeywords', 'PgpAudience', 'PgpRating', 'PgpIsPublic', 'PgpThumbnail', 'PgpMidRes', 'PgpStatus', 'PgpStatusDetail');
+DECLARE @KeywordsAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpKeywords');
+DECLARE @AudienceAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpAudience');
+DECLARE @RatingAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpRating');
+DECLARE @PublicAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpIsPublic');
+DECLARE @ThumbAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpThumbnail');
+DECLARE @MidAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpMidRes');
+DECLARE @StatusAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatus');
+DECLARE @DetailAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatusDetail');
+
+DECLARE @KeywordValue nvarchar(100) = SUBSTRING(@keyword, 2, 100);
+DECLARE @AudienceValue nvarchar(100) = SUBSTRING(@audience, 2, 100);
+DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
+DECLARE @EventId int = (SELECT Id FROM EventItemOccurrence WHERE Guid = TRY_CAST(SUBSTRING(@event, 2, 100) AS uniqueidentifier));
+DECLARE @EventFilter bit = CASE WHEN LEN(@event) > 1 THEN 1 ELSE 0 END;
+DECLARE @SingleGuid uniqueidentifier = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier);
+DECLARE @RatingFilter int = TRY_CAST(NULLIF(SUBSTRING(@rating, 2, 10), '') AS int);
+DECLARE @Words TABLE (W nvarchar(200));
+INSERT INTO @Words (W)
+SELECT SUBSTRING(v, 2, 200) FROM (VALUES (@w1), (@w2), (@w3), (@w4), (@w5)) x(v) WHERE LEN(v) > 1;
+
+SELECT bf.Id, bf.Guid, bf.FileName, bf.Description, bf.Width, bf.Height, bf.CreatedDateTime, bf.ModifiedDateTime,
+       CASE WHEN ISNULL(bf.Width, 0) >= ISNULL(bf.Height, 0) THEN ISNULL(bf.Width, 0) ELSE ISNULL(bf.Height, 0) END AS LongEdge,
+       r.Rating,
+       ISNULL(LOWER(CAST(th.Guid AS varchar(36))), '') AS ThumbGuid,
+       FORMAT(th.ModifiedDateTime, 'yyyyMMddHHmmss') AS ThumbVersion,
+       ISNULL(LOWER(CAST(md.Guid AS varchar(36))), '') AS MidGuid,
+       FORMAT(md.ModifiedDateTime, 'yyyyMMddHHmmss') AS MidVersion,
+       md.Width AS MidWidth, md.Height AS MidHeight,
+       ISNULL(st.Value, '') AS Status,
+       LEFT(CASE WHEN ISJSON(sd.Value) = 1 THEN JSON_VALUE(sd.Value, '$.Error') END, 160) AS StatusError,
+       ISNULL(ev.EventCount, 0) AS EventCount,
+       et.EventName,
+       et.EventGuid,
+       FORMAT(et.StartsOn, 'MMM d, yyyy') AS EventDate,
+       ev.EventNames,
+       COUNT(*) OVER () AS TotalCount
+FROM BinaryFile bf
+LEFT JOIN AttributeValue kw ON kw.AttributeId = @KeywordsAttributeId AND kw.EntityId = bf.Id
+LEFT JOIN AttributeValue aud ON aud.AttributeId = @AudienceAttributeId AND aud.EntityId = bf.Id
+LEFT JOIN AttributeValue rt ON rt.AttributeId = @RatingAttributeId AND rt.EntityId = bf.Id
+LEFT JOIN AttributeValue pub ON pub.AttributeId = @PublicAttributeId AND pub.EntityId = bf.Id
+LEFT JOIN AttributeValue thv ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = bf.Id
+LEFT JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @resizedtypeid
+LEFT JOIN AttributeValue mdv ON mdv.AttributeId = @MidAttributeId AND mdv.EntityId = bf.Id
+LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueidentifier) AND md.BinaryFileTypeId = @resizedtypeid
+LEFT JOIN AttributeValue st ON st.AttributeId = @StatusAttributeId AND st.EntityId = bf.Id
+LEFT JOIN AttributeValue sd ON sd.AttributeId = @DetailAttributeId AND sd.EntityId = bf.Id
+CROSS APPLY (SELECT ISNULL(CAST(TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) AS int), 0) AS Rating) r
+-- Linked events (RelatedEntity): how many distinct event items, the most recent one's name, and all names
+OUTER APPLY (
+    SELECT COUNT(*) AS EventCount,
+           STUFF((SELECT N' · ' + e2.Name FROM (
+                      SELECT ei2.Name, MAX(COALESCE(s2.EffectiveStartDate, o2.NextStartDateTime)) AS StartsOn
+                      FROM RelatedEntity re2
+                      INNER JOIN EventItemOccurrence o2 ON o2.Id = re2.TargetEntityId
+                      INNER JOIN EventItem ei2 ON ei2.Id = o2.EventItemId
+                      LEFT JOIN Schedule s2 ON s2.Id = o2.ScheduleId
+                      WHERE re2.SourceEntityTypeId = @BinaryFileEntityTypeId AND re2.SourceEntityId = bf.Id
+                        AND re2.TargetEntityTypeId = @OccurrenceEntityTypeId AND re2.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
+                      GROUP BY ei2.Name) e2
+                  ORDER BY e2.StartsOn DESC
+                  FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 3, '') AS EventNames
+    FROM (
+        SELECT ei.Name
+        FROM RelatedEntity re
+        INNER JOIN EventItemOccurrence o ON o.Id = re.TargetEntityId
+        INNER JOIN EventItem ei ON ei.Id = o.EventItemId
+        LEFT JOIN Schedule s ON s.Id = o.ScheduleId
+        WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.SourceEntityId = bf.Id
+          AND re.TargetEntityTypeId = @OccurrenceEntityTypeId AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
+        GROUP BY ei.Name
+    ) e
+) ev
+-- The most recent linked occurrence: the filmstrip pill shows it and filters by it
+OUTER APPLY (
+    SELECT TOP 1 ei.Name AS EventName, LOWER(CAST(o.Guid AS varchar(36))) AS EventGuid,
+           COALESCE(s.EffectiveStartDate, o.NextStartDateTime) AS StartsOn
+    FROM RelatedEntity re
+    INNER JOIN EventItemOccurrence o ON o.Id = re.TargetEntityId
+    INNER JOIN EventItem ei ON ei.Id = o.EventItemId
+    LEFT JOIN Schedule s ON s.Id = o.ScheduleId
+    WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.SourceEntityId = bf.Id
+      AND re.TargetEntityTypeId = @OccurrenceEntityTypeId AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
+    ORDER BY COALESCE(s.EffectiveStartDate, o.NextStartDateTime) DESC
+) et
+WHERE bf.BinaryFileTypeId = @filetypeid
+  AND bf.IsTemporary = CAST(@deleted AS bit)
+  AND (@SingleGuid IS NULL OR bf.Guid = @SingleGuid)
+  -- Insert from Gallery (view=picker) lists only processed photos not marked Public No; the gallery shows them all
+  AND (@view <> 'picker' OR (th.Id IS NOT NULL AND LOWER(LTRIM(RTRIM(ISNULL(pub.Value, '')))) NOT IN ('false', 'no', 'f', 'n', '0')))
+  AND (@AudienceValue = '' OR ',' + ISNULL(aud.Value, '') + ',' LIKE '%,' + @AudienceValue + ',%')
+  AND (@EventFilter = 0 OR EXISTS (
+      SELECT 1 FROM RelatedEntity re
+      WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.SourceEntityId = bf.Id
+        AND re.TargetEntityTypeId = @OccurrenceEntityTypeId AND re.TargetEntityId = @EventId
+        AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'))
+  AND (@KeywordValue = '' OR ',' + ISNULL(kw.Value, '') + ',' LIKE '%,' + @KeywordValue + ',%')
+  AND (@RatingFilter IS NULL
+       OR (@ratingop = 'gte' AND r.Rating >= @RatingFilter)
+       OR (@ratingop = 'eq'  AND r.Rating =  @RatingFilter)
+       OR (@ratingop = 'lte' AND r.Rating <= @RatingFilter))
+  AND NOT EXISTS (
+      SELECT 1 FROM @Words w
+      WHERE NOT (
+           (@scope IN ('tags', 'keywords', 'all') AND EXISTS (
+               SELECT 1 FROM DefinedValue dv
+               WHERE dv.DefinedTypeId = @keywordtypeid
+                 AND ' ' + REPLACE(dv.Value, '''', '') + ' ' LIKE '% ' + w.W + ' %'
+                 AND ',' + ISNULL(kw.Value, '') + ',' LIKE '%,' + CAST(dv.Guid AS varchar(36)) + ',%'))
+        OR (@scope IN ('tags', 'audience', 'all') AND EXISTS (
+               SELECT 1 FROM DefinedValue dv
+               WHERE dv.DefinedTypeId = @audiencetypeid
+                 AND ' ' + REPLACE(dv.Value, '''', '') + ' ' LIKE '% ' + w.W + ' %'
+                 AND ',' + ISNULL(aud.Value, '') + ',' LIKE '%,' + CAST(dv.Guid AS varchar(36)) + ',%'))
+        OR (@scope IN ('events', 'all') AND EXISTS (
+               SELECT 1 FROM RelatedEntity re
+               INNER JOIN EventItemOccurrence o ON o.Id = re.TargetEntityId
+               INNER JOIN EventItem ei ON ei.Id = o.EventItemId
+               WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.SourceEntityId = bf.Id
+                 AND re.TargetEntityTypeId = @OccurrenceEntityTypeId
+                 AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
+                 AND REPLACE(ei.Name, '''', '') LIKE '%' + w.W + '%'))
+        OR (@scope IN ('description', 'all') AND REPLACE(bf.Description, '''', '') LIKE '%' + w.W + '%')
+        OR (@scope = 'all' AND REPLACE(bf.FileName, '''', '') LIKE '%' + w.W + '%')))
+ORDER BY
+  CASE WHEN @deleted = '1' THEN bf.ModifiedDateTime END DESC,
+  CASE WHEN @sort = 'name' THEN bf.FileName END ASC,
+  CASE WHEN @sort = 'oldest' THEN bf.CreatedDateTime END ASC,
+  bf.CreatedDateTime DESC, bf.Id DESC
+OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
+{%- endsql -%}
+
+{%- assign rowCount = results | Size -%}
+{%- assign hasMore = false -%}
+{%- if rowCount > pageSize and single == false -%}{%- assign hasMore = true -%}{%- endif -%}
+{%- assign firstRow = results | First -%}
+{%- assign totalCount = firstRow.TotalCount | AsInteger | Default:0 -%}
+{%- comment -%} Page 1 updates the toolbar count (#pgp-count in content.lava) out of band {%- endcomment -%}
+{%- capture countOob -%}
+{%- if page == 1 and view != 'picker' and single == false -%}
+<span id="pgp-count" class="pgp-count" hx-swap-oob="true">{{ totalCount | Format:'#,##0' }} {% if deleted %}deleted{% elsif totalCount == 1 %}photo{% else %}photos{% endif %}</span>
+{%- endif -%}
+{%- endcapture -%}
+{%- capture nextUrl -%}^/photo-gallery-pro/browse?page={{ page | Plus:1 }}&view={{ view }}&q={{ q | EscapeDataString }}&scope={{ scope }}&keyword={{ keyword | EscapeDataString }}&audience={{ audience | EscapeDataString }}&event={{ eventGuid | EscapeDataString }}&sort={{ sort | EscapeDataString }}&deleted={{ deletedFlag }}&rating={{ rating }}&ratingop={{ ratingOp }}{%- endcapture -%}
+{%- capture sentinel -%}{%- if hasMore -%}<div class="pgp-more" hx-get="{{ nextUrl }}" hx-trigger="intersect once" hx-swap="outerHTML"></div>{%- endif -%}{%- endcapture -%}
+
+{%- comment -%}
+    Per row:
+    - ready      = the thumbnail exists (it stays while a reprocess runs)
+    - imageGuid  = the file behind previews, the stage, the URL builder and inserts: the
+                   mid-res, or the original when it is 3840 px or smaller (no mid-res is made)
+    - not ready  = data-pgp-poll: content.lava checks status=1 for all of them and reloads a tile (single=1) once it is ready; Failed shows Retry
+    Nothing here asks GetImage.ashx to resize an unprocessed original.
+{%- endcomment -%}
+
+{%- comment -%} Markup {%- endcomment -%}
+{{ countOob }}
+{%- if page == 1 and rowCount == 0 -%}
+{%- unless single -%}
+<p class="pgp-empty">{% if deleted %}No recently deleted images{% else %}No images match{% endif %}{% if rating != '' %} at this rating{% endif %}.</p>
+{%- endunless -%}
+
+{%- elsif view == 'picker' -%}
+{%- comment -%} Lean items for picker.js (the HTML editor's Insert photo panel); styled by picker.js, not content.lava {%- endcomment -%}
+{%- for row in results limit:pageSize -%}
+{%- assign stars = row.Rating | AsInteger | Default:0 -%}
+{%- assign imageGuid = row.MidGuid | Default:row.Guid -%}
+<button type="button" class="pgp-pk-item"
+        data-guid="{{ row.Guid }}"
+        data-image="{{ imageGuid }}"
+        data-name="{{ row.FileName | Escape }}"
+        data-desc="{{ row.Description | Escape }}"
+        data-width="{{ row.MidWidth | Default:row.Width }}"
+        data-height="{{ row.MidHeight | Default:row.Height }}"
+        data-rating="{{ stars }}"
+        title="{{ row.FileName | Escape }}">
+    <img src="/GetImage.ashx?guid={{ row.ThumbGuid }}&v={{ row.ThumbVersion }}" alt="" loading="lazy">
+    {%- if stars == 0 -%}<span class="pgp-pk-stars is-none" title="No rating">&#8856;</span>
+    {%- else -%}<span class="pgp-pk-stars" title="{{ stars }} of 5 stars">{% for i in (1..5) %}<i{% if i <= stars %} class="is-on"{% endif %}>&#9733;</i>{% endfor %}</span>
+    {%- endif -%}
+</button>
+{%- endfor -%}
+{%- if hasMore -%}<div class="pgp-pk-more" data-page="{{ page | Plus:1 }}"></div>{%- endif -%}
+
+{%- elsif view == 'filmstrip' -%}
+{%- capture thumbs -%}
+{%- for row in results limit:pageSize -%}
+{%- assign longEdge = row.LongEdge | AsInteger | Default:0 -%}
+{%- assign stars = row.Rating | AsInteger | Default:0 -%}
+{%- assign thumbGuid = row.ThumbGuid | Default:'' -%}
+{%- assign ready = false -%}{%- if thumbGuid != '' -%}{%- assign ready = true -%}{%- endif -%}
+{%- assign imageGuid = row.MidGuid | Default:row.Guid -%}
+{%- assign imageVersion = row.MidVersion | Default:row.ThumbVersion -%}
+<div class="pgp-thumb-wrap{% unless ready %} is-pending{% endunless %}"
+     {%- unless ready or row.Status == 'Failed' %} data-pgp-poll{% endunless %}>
+<button type="button" class="pgp-thumb{% if page == 1 and forloop.first and single == false %} is-active{% endif %}"
+        data-guid="{{ row.Guid }}"
+        data-image="{{ imageGuid }}"
+        data-rating="{{ stars }}"
+        data-width="{{ row.Width }}"
+        data-height="{{ row.Height }}"
+        data-stage="{% if ready %}/GetImage.ashx?guid={{ imageGuid }}&w={{ previewWidth }}&v={{ imageVersion }}{% endif %}"
+        data-event="{{ row.EventName | Escape }}"
+        data-event-guid="{{ row.EventGuid }}"
+        data-event-date="{{ row.EventDate }}"
+        data-event-count="{{ row.EventCount }}"
+        data-event-names="{{ row.EventNames | Escape }}"
+        data-name="{{ row.FileName | Escape }}">
+    {%- if ready -%}
+    <img src="/GetImage.ashx?guid={{ thumbGuid }}&w={{ stripWidth }}&v={{ row.ThumbVersion }}" alt="" loading="lazy">
+    {%- elsif row.Status == 'Failed' -%}
+    <span class="pgp-pending is-failed" title="Processing failed: {{ row.StatusError | Escape }}"><i class="fa fa-exclamation-triangle"></i></span>
+    {%- else -%}
+    <span class="pgp-pending" title="Processing"><i class="fa fa-spinner fa-spin"></i></span>
+    {%- endif -%}
+    {%- if longEdge > 0 -%}
+    {%- if longEdge <= lowResMaxEdge -%}<span class="pgp-res is-low" title="Low res · {{ longEdge }} px"></span>
+    {%- elsif longEdge < highResMinEdge -%}<span class="pgp-res is-mid" title="Medium res · {{ longEdge }} px"></span>
+    {%- else -%}<span class="pgp-res is-high" title="High res · {{ longEdge }} px"></span>
+    {%- endif -%}
+    {%- endif -%}
+    {%- if stars == 0 -%}<span class="pgp-rating is-none" title="No rating">&#8856;</span>
+    {%- else -%}<span class="pgp-rating" title="{{ stars }} of 5 stars">{% for i in (1..5) %}<i{% if i <= stars %} class="is-on"{% endif %}>&#9733;</i>{% endfor %}</span>
+    {%- endif -%}
+</button>
+{%- comment -%} Build URL lives on the stage and in the details panel, not on thumbnails {%- endcomment -%}
+{%- if row.Status == 'Failed' -%}
+<button type="button" class="pgp-tile-url pgp-retry" title="Retry processing" aria-label="Retry processing {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}"><i class="fa fa-redo"></i></button>
+<button type="button" class="pgp-tile-url pgp-tile-delete" title="Delete" aria-label="Delete {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}" data-name="{{ row.FileName | Escape }}"><i class="fa fa-trash"></i></button>
+{%- endif -%}
+</div>
+{%- endfor -%}
+{%- endcapture -%}
+
+{%- if page == 1 and single == false -%}
+{%- assign firstRow = results | First -%}
+{%- assign firstThumb = firstRow.ThumbGuid | Default:'' -%}
+{%- assign firstImage = firstRow.MidGuid | Default:firstRow.Guid -%}
+{%- assign firstVersion = firstRow.MidVersion | Default:firstRow.ThumbVersion -%}
+<div class="pgp-film">
+    <div class="pgp-stage{% if firstThumb == '' %} is-pending{% endif %}" id="pgp-stage">
+        <img id="pgp-stage-img" src="{% if firstThumb != '' %}/GetImage.ashx?guid={{ firstImage }}&w={{ previewWidth }}&v={{ firstVersion }}{% endif %}" alt="">
+        <div class="pgp-stage-pending"><i class="fa fa-spinner fa-spin"></i> Processing…</div>
+        <div class="pgp-stage-caption">
+            <span class="pgp-stage-name" id="pgp-stage-caption">{{ firstRow.FileName | Escape }}</span>
+            <span class="pgp-stage-rating" id="pgp-stage-rating" title="Rate this image (keys 0–5)">
+                <button type="button" class="pgp-rate-btn is-none" data-rate="0" aria-label="No rating">&#8856;</button>
+                {%- for i in (1..5) -%}
+                <button type="button" class="pgp-rate-btn" data-rate="{{ i }}" aria-label="{{ i }} star{% if i > 1 %}s{% endif %}">&#9733;</button>
+                {%- endfor -%}
+            </span>
+        </div>
+        <div class="pgp-stage-tools">
+            <button type="button" class="pgp-stage-btn pgp-url-open" title="Build an image URL"><i class="fa fa-link"></i> Build URL</button>
+            <button type="button" class="pgp-stage-btn pgp-details-toggle" aria-pressed="false" title="Show or hide details"><i class="fa fa-info-circle"></i> Details</button>
+        </div>
+        {%- comment -%}
+            Linked event (top left): the most recent occurrence's event name, "+n" for more.
+            Clicking it filters the gallery to that occurrence. showThumb keeps it in step.
+        {%- endcomment -%}
+        {%- assign firstEvents = firstRow.EventCount | AsInteger | Default:0 -%}
+        <button type="button" class="pgp-event-pill{% if firstEvents == 0 %} is-empty{% endif %}" id="pgp-stage-event"
+                data-event-guid="{{ firstRow.EventGuid }}" data-event-label="{{ firstRow.EventName | Escape }} · {{ firstRow.EventDate }}"
+                title="Show all photos from this event{% if firstEvents > 1 %} (also linked: {{ firstRow.EventNames | Escape }}){% endif %}"><i class="fa fa-calendar-alt"></i><span class="pgp-event-pill-name">{{ firstRow.EventName | Escape }}</span><span class="pgp-event-pill-more">{% if firstEvents > 1 %}+{{ firstEvents | Minus:1 }}{% endif %}</span></button>
+        <button type="button" class="pgp-stage-nav is-prev" data-step="prev" aria-label="Previous image" disabled><i class="fa fa-chevron-left"></i></button>
+        <button type="button" class="pgp-stage-nav is-next" data-step="next" aria-label="Next image"{% if rowCount < 2 %} disabled{% endif %}><i class="fa fa-chevron-right"></i></button>
+    </div>
+    <div class="pgp-strip" id="pgp-strip">
+        {{ thumbs }}
+        {{ sentinel }}
+    </div>
+</div>
+{%- else -%}
+{{ thumbs }}
+{{ sentinel }}
+{%- endif -%}
+
+{%- else -%}
+{%- for row in results limit:pageSize -%}
+{%- assign longEdge = row.LongEdge | AsInteger | Default:0 -%}
+{%- assign stars = row.Rating | AsInteger | Default:0 -%}
+{%- assign thumbGuid = row.ThumbGuid | Default:'' -%}
+{%- assign ready = false -%}{%- if thumbGuid != '' -%}{%- assign ready = true -%}{%- endif -%}
+{%- assign imageGuid = row.MidGuid | Default:row.Guid -%}
+<div class="pgp-card-wrap{% unless ready %} is-pending{% endunless %}"
+     {%- unless ready or row.Status == 'Failed' or deleted %} data-pgp-poll{% endunless %}>
+<button type="button" class="pgp-card"
+        data-guid="{{ row.Guid }}"
+        data-rating="{{ stars }}"
+        hx-get="^/photo-gallery-pro/detail?guid={{ row.Guid }}"
+        hx-target="#pgp-detail">
+    <span class="pgp-card-media">
+        {%- if ready -%}
+        <img src="/GetImage.ashx?guid={{ thumbGuid }}&v={{ row.ThumbVersion }}"
+             alt="{{ row.Description | Default:row.FileName | Escape }}"
+             loading="lazy"
+             {%- if row.Width and row.Height %} width="{{ row.Width }}" height="{{ row.Height }}"{% endif %}>
+        {%- elsif row.Status == 'Failed' -%}
+        <span class="pgp-pending is-failed"><span><i class="fa fa-exclamation-triangle"></i> Processing failed</span><small>{{ row.StatusError | Escape }}</small></span>
+        {%- else -%}
+        <span class="pgp-pending"><span><i class="fa fa-spinner fa-spin"></i> Processing…</span></span>
+        {%- endif -%}
+        {%- if stars == 0 -%}<span class="pgp-rating is-none" title="No rating">&#8856;</span>
+        {%- else -%}<span class="pgp-rating" title="{{ stars }} of 5 stars">{% for i in (1..5) %}<i{% if i <= stars %} class="is-on"{% endif %}>&#9733;</i>{% endfor %}</span>
+        {%- endif -%}
+        {%- assign eventCount = row.EventCount | AsInteger | Default:0 -%}
+        {%- if eventCount > 0 -%}<span class="pgp-event-icon" title="{{ row.EventNames | Escape }}"><i class="fa fa-calendar-alt"></i></span>{%- endif -%}
+    </span>
+    {%- if longEdge > 0 -%}
+    {%- if longEdge <= lowResMaxEdge -%}<span class="pgp-res is-low" title="Low res · {{ longEdge }} px"></span>
+    {%- elsif longEdge < highResMinEdge -%}<span class="pgp-res is-mid" title="Medium res · {{ longEdge }} px"></span>
+    {%- else -%}<span class="pgp-res is-high" title="High res · {{ longEdge }} px"></span>
+    {%- endif -%}
+    {%- endif -%}
+    <span class="pgp-card-name">{{ row.FileName | Escape }}</span>
+    {%- if deleted -%}<span class="pgp-card-deleted"><i class="fa fa-trash"></i> Deleted {{ row.ModifiedDateTime | Date:'MMM d, h:mm tt' }}</span>{%- endif -%}
+</button>
+{%- comment -%} Multi-select for the batch panel (content.lava); not in the deleted view {%- endcomment -%}
+{%- unless deleted -%}<button type="button" class="pgp-select" data-guid="{{ row.Guid }}" title="Select (Shift-click selects a range)" aria-label="Select {{ row.FileName | Escape }}"><i class="fa fa-check"></i></button>{%- endunless -%}
+{%- comment -%} Build URL lives in the details panel, not on tiles {%- endcomment -%}
+{%- if row.Status == 'Failed' and deleted == false -%}
+<button type="button" class="pgp-tile-url pgp-retry" title="Retry processing" aria-label="Retry processing {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}"><i class="fa fa-redo"></i></button>
+<button type="button" class="pgp-tile-url pgp-tile-delete" title="Delete" aria-label="Delete {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}" data-name="{{ row.FileName | Escape }}"><i class="fa fa-trash"></i></button>
+{%- endif -%}
+</div>
+{%- endfor -%}
+{{ sentinel }}
+{%- endif -%}
+{%- endif -%}

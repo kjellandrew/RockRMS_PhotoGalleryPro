@@ -1,0 +1,173 @@
+{%- comment -%} Inputs {%- endcomment -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign keywordTypeId = ConfigurationRigging.KeywordsDefinedTypeId -%}
+{%- assign audienceTypeId = ConfigurationRigging.AudienceDefinedTypeId -%}
+{%- assign fileGuid = Form.guid | Remove:"'" | Trim | Default:'' -%}
+{%- assign description = Form.description | Trim | Default:'' -%}
+{%- assign keywordsIn = Form.keywords | Remove:"'" | Default:'' -%}
+{%- assign newKeywordsIn = Form.newkeywords | Trim | Default:'' -%}
+{%- assign audienceIn = Form.audience | Remove:"'" | Default:'' -%}
+{%- assign publicIn = Form.ispublic | Trim | Default:'' | Downcase -%}
+{%- assign eventsIn = Form.events | Remove:"'" | Default:'' -%}
+{%- assign eventsPosted = Form.eventsposted | Default:'' -%}
+{%- assign personAliasId = CurrentPerson.PrimaryAliasId | Default:0 -%}
+
+{%- comment -%} The file must belong to this File Type and be live; also its current IsPublic value {%- endcomment -%}
+{%- sql guid:'x{{ fileGuid }}' filetypeid:'{{ fileTypeId }}' return:'fileRows' -%}
+SELECT TOP 1 bf.Id, ISNULL(av.Value, '') AS PublicValue
+FROM BinaryFile bf
+LEFT JOIN Attribute a ON a.[Key] = 'PgpIsPublic'
+     AND a.EntityTypeId = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile')
+     AND a.EntityTypeQualifierColumn = 'BinaryFileTypeId'
+     AND a.EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10))
+LEFT JOIN AttributeValue av ON av.AttributeId = a.Id AND av.EntityId = bf.Id
+WHERE bf.Guid = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier)
+  AND bf.BinaryFileTypeId = @filetypeid
+  AND bf.IsTemporary = 0;
+{%- endsql -%}
+{%- assign fileRowCount = fileRows | Size -%}
+{%- assign fileRow = fileRows | First -%}
+
+{%- comment -%}
+    IsPublic: from the details form's toggle (True/False) when sent; otherwise keep the
+    current value. Blank = Yes.
+{%- endcomment -%}
+{%- assign publicValue = 'True' -%}
+{%- if publicIn == 'true' -%}
+    {%- assign publicValue = 'True' -%}
+{%- elsif publicIn == 'false' -%}
+    {%- assign publicValue = 'False' -%}
+{%- else -%}
+    {%- assign publicCurrent = fileRow.PublicValue | Trim | Downcase -%}
+    {%- if publicCurrent == 'false' or publicCurrent == 'no' or publicCurrent == 'f' or publicCurrent == 'n' or publicCurrent == '0' -%}{%- assign publicValue = 'False' -%}{%- endif -%}
+{%- endif -%}
+
+{%- comment -%} Keep only checked keywords that belong to the keyword Defined Type {%- endcomment -%}
+{%- sql list:'x{{ keywordsIn }}' dt:'{{ keywordTypeId }}' return:'kwRows' -%}
+SELECT LOWER(CAST(Guid AS varchar(36))) AS Guid FROM DefinedValue
+WHERE DefinedTypeId = @dt
+  AND ',' + SUBSTRING(@list, 2, 8000) + ',' LIKE '%,' + CAST(Guid AS varchar(36)) + ',%';
+{%- endsql -%}
+{%- capture keywordList -%}{%- for r in kwRows -%}{{ r.Guid }},{%- endfor -%}{%- endcapture -%}
+
+{%- comment -%}
+    New keywords: lowercased and whitespace-collapsed, then reuse an existing value with
+    the same text (SQL match is case-insensitive), else create it in lowercase.
+    Apostrophes are dropped (the sql tag can't pass them).
+{%- endcomment -%}
+{%- assign newNames = newKeywordsIn | Split:',' -%}
+{%- for rawName in newNames -%}
+    {%- assign kwName = rawName | Remove:"'" | RegExReplace:'[ ]+',' ' | Trim | Downcase -%}
+    {%- if kwName != '' -%}
+        {%- sql n:'{{ kwName }}' dt:'{{ keywordTypeId }}' return:'existingRows' -%}
+SELECT TOP 1 LOWER(CAST(Guid AS varchar(36))) AS Guid FROM DefinedValue
+WHERE DefinedTypeId = @dt AND Value = @n;
+        {%- endsql -%}
+        {%- assign existing = existingRows | First -%}
+        {%- if existing -%}
+            {%- capture keywordList -%}{{ keywordList }}{{ existing.Guid }},{%- endcapture -%}
+        {%- else -%}
+            {%- modifydefinedvalue id:'0' -%}
+                [[ property name:'DefinedTypeId' ]]{{ keywordTypeId }}[[ endproperty ]]
+                [[ property name:'Value' ]]{{ kwName }}[[ endproperty ]]
+            {%- endmodifydefinedvalue -%}
+            {%- if ModifyResult.Success -%}
+                {%- assign newGuid = ModifyResult.DefinedValue.Guid | Downcase -%}
+                {%- capture keywordList -%}{{ keywordList }}{{ newGuid }},{%- endcapture -%}
+            {%- endif -%}
+        {%- endif -%}
+    {%- endif -%}
+{%- endfor -%}
+{%- assign keywordValue = keywordList | Split:',' | Distinct | Join:',' -%}
+
+{%- comment -%} Keep only checked audiences that belong to the audience Defined Type {%- endcomment -%}
+{%- sql list:'x{{ audienceIn }}' dt:'{{ audienceTypeId }}' return:'audRows' -%}
+SELECT LOWER(CAST(Guid AS varchar(36))) AS Guid FROM DefinedValue
+WHERE DefinedTypeId = @dt
+  AND ',' + SUBSTRING(@list, 2, 8000) + ',' LIKE '%,' + CAST(Guid AS varchar(36)) + ',%';
+{%- endsql -%}
+{%- capture audienceList -%}{%- for r in audRows -%}{{ r.Guid }},{%- endfor -%}{%- endcapture -%}
+{%- assign audienceValue = audienceList | Split:',' | Join:',' -%}
+
+{%- comment -%}
+    Save. Attributes go through Rock (modifybinaryfile with attributes only, so the file
+    record itself is not saved). Description is written with SQL: saving the BinaryFile
+    through Rock makes it download and decode the whole original (Width/Height check).
+    The sql tag can't pass apostrophes or an empty value, so the text is sent with an
+    x prefix and ' as &#39;, both undone in SQL.
+    Results are copied out of ModifyResult right away.
+{%- endcomment -%}
+{%- assign saveSuccess = false -%}
+{%- assign saveError = '' -%}
+{%- if fileRowCount == 1 -%}
+    {%- modifybinaryfile id:'{{ fileGuid }}' -%}
+        [[ attribute key:'PgpKeywords' ]]{{ keywordValue }}[[ endattribute ]]
+        [[ attribute key:'PgpAudience' ]]{{ audienceValue }}[[ endattribute ]]
+        [[ attribute key:'PgpIsPublic' ]]{{ publicValue }}[[ endattribute ]]
+    {%- endmodifybinaryfile -%}
+    {%- assign saveSuccess = ModifyResult.Success -%}
+    {%- assign saveError = ModifyResult.ErrorMessage -%}
+    {%- assign saveValidation = ModifyResult.ValidationErrors -%}
+
+    {%- if saveSuccess -%}
+        {%- assign descriptionParam = description | Replace:"'","&#39;" -%}
+        {%- sql statement:'command' id:'{{ fileRow.Id }}' description:'x{{ descriptionParam }}' return:'descRows' -%}
+UPDATE BinaryFile
+SET Description = NULLIF(REPLACE(STUFF(@description, 1, 1, ''), N'&#39;', N''''), ''),
+    ModifiedDateTime = GETDATE()
+WHERE Id = @id;
+        {%- endsql -%}
+        {%- if descRows != 1 -%}
+            {%- assign saveSuccess = false -%}
+            {%- assign saveError = 'The description was not saved.' -%}
+        {%- endif -%}
+
+        {%- comment -%}
+            Event links (RelatedEntity, purpose key PHOTO-GALLERY-PRO-EVENT): keep the checked
+            occurrences that exist, remove the rest of this photo's links, add the new ones.
+            Only when the form carried the list.
+        {%- endcomment -%}
+        {%- if eventsPosted == '1' -%}
+            {%- sql statement:'command' id:'{{ fileRow.Id }}' list:'x{{ eventsIn }}' alias:'{{ personAliasId }}' return:'eventRows' -%}
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
+DECLARE @AliasId int = NULLIF(TRY_CAST(@alias AS int), 0);
+DECLARE @Wanted TABLE (Id int PRIMARY KEY);
+INSERT INTO @Wanted (Id)
+SELECT o.Id FROM EventItemOccurrence o
+WHERE ',' + SUBSTRING(@list, 2, 8000) + ',' LIKE '%,' + CAST(o.Guid AS varchar(36)) + ',%';
+
+DELETE FROM RelatedEntity
+WHERE SourceEntityTypeId = @BinaryFileEntityTypeId AND SourceEntityId = @id
+  AND TargetEntityTypeId = @OccurrenceEntityTypeId AND PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
+  AND TargetEntityId NOT IN (SELECT Id FROM @Wanted);
+
+INSERT INTO RelatedEntity ([SourceEntityTypeId], [SourceEntityId], [TargetEntityTypeId], [TargetEntityId], [PurposeKey], [IsSystem], [Order],
+                           [CreatedDateTime], [ModifiedDateTime], [CreatedByPersonAliasId], [ModifiedByPersonAliasId], [Guid])
+SELECT @BinaryFileEntityTypeId, @id, @OccurrenceEntityTypeId, w.Id, 'PHOTO-GALLERY-PRO-EVENT', 0, 0,
+       GETDATE(), GETDATE(), @AliasId, @AliasId, NEWID()
+FROM @Wanted w
+WHERE NOT EXISTS (
+    SELECT 1 FROM RelatedEntity re
+    WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.SourceEntityId = @id
+      AND re.TargetEntityTypeId = @OccurrenceEntityTypeId AND re.TargetEntityId = w.Id
+      AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT');
+            {%- endsql -%}
+        {%- endif -%}
+    {%- endif -%}
+{%- endif -%}
+
+{%- comment -%} Response {%- endcomment -%}
+{%- if fileRowCount != 1 -%}
+<div class="alert alert-warning">Image not found.</div>
+{%- elsif saveSuccess -%}
+<div class="pgp-saved"><i class="fa fa-check"></i> Saved</div>
+{%- if newKeywordsIn != '' -%}
+<div hx-get="^/photo-gallery-pro/detail?guid={{ fileGuid }}&saved=1" hx-trigger="load" hx-target="#pgp-detail"></div>
+{%- endif -%}
+{%- else -%}
+<div class="alert alert-warning">
+    <strong>{{ saveError | Default:'Save failed.' | Escape }}</strong>
+    {%- for message in saveValidation %}<br>{{ message.ErrorMessage | Escape }}{% endfor -%}
+</div>
+{%- endif -%}

@@ -1,0 +1,1747 @@
+{%- comment -%}
+    Photo Gallery Pro shell (Lava Application Content block). Content blocks get no
+    ConfigurationRigging, so the File Type GUID is fixed here (SystemGuid.ProFileType).
+{%- endcomment -%}
+{%- assign appSlug = 'photo-gallery-pro' -%}
+{%- assign fileTypeGuid = '83deab58-3e98-430b-ad2a-90b8fbe0c3ff' -%}
+
+{%- comment -%} Markup {%- endcomment -%}
+<div class="pgp">
+    <div class="pgp-toolbar">
+        <div class="pgp-filters" id="pgp-filters">
+            <span class="pgp-search-wrap">
+                <input type="search" name="q" class="form-control pgp-search"
+                       placeholder="Search"
+                       onkeydown="if (event.key === 'Enter') { event.preventDefault(); }"
+                       hx-get="^/{{ appSlug }}/browse"
+                       hx-trigger="input changed delay:300ms, search"
+                       hx-target="#pgp-grid"
+                       hx-include="#pgp-filters">
+                <button type="button" class="pgp-search-clear" aria-label="Clear search" title="Clear search">&times;</button>
+            </span>
+            <select name="scope" class="form-control pgp-scope" aria-label="Search in" title="Search in"
+                    hx-get="^/{{ appSlug }}/browse"
+                    hx-trigger="change"
+                    hx-target="#pgp-grid"
+                    hx-include="#pgp-filters">
+                <option value="tags">Keywords &amp; audience</option>
+                <option value="keywords">Keywords</option>
+                <option value="audience">Audience</option>
+                <option value="events">Events</option>
+                <option value="description">Description</option>
+                <option value="all">All</option>
+            </select>
+            <div class="pgp-rating-filter" id="pgp-rating-filter" title="Filter by rating (click the selected star again to clear)"
+                 hx-get="^/{{ appSlug }}/browse"
+                 hx-trigger="change, pgp:filter"
+                 hx-target="#pgp-grid"
+                 hx-include="#pgp-filters">
+                <select name="ratingop" class="pgp-rating-op" aria-label="Rating comparison">
+                    <option value="gte">&ge;</option>
+                    <option value="eq">=</option>
+                    <option value="lte">&le;</option>
+                </select>
+                <input type="hidden" name="rating" id="pgp-rating-filter-value" value="">
+                <button type="button" class="pgp-rate-btn is-none" data-filter-rate="0" aria-label="No rating">&#8856;</button>
+                <button type="button" class="pgp-rate-btn" data-filter-rate="1" aria-label="1 star">&#9733;</button>
+                <button type="button" class="pgp-rate-btn" data-filter-rate="2" aria-label="2 stars">&#9733;</button>
+                <button type="button" class="pgp-rate-btn" data-filter-rate="3" aria-label="3 stars">&#9733;</button>
+                <button type="button" class="pgp-rate-btn" data-filter-rate="4" aria-label="4 stars">&#9733;</button>
+                <button type="button" class="pgp-rate-btn" data-filter-rate="5" aria-label="5 stars">&#9733;</button>
+            </div>
+            <select name="sort" class="form-control pgp-sort"
+                    hx-get="^/{{ appSlug }}/browse"
+                    hx-trigger="change"
+                    hx-target="#pgp-grid"
+                    hx-include="#pgp-filters">
+                <option value="newest">Newest</option>
+                <option value="oldest">Oldest</option>
+                <option value="name">Name</option>
+            </select>
+            <div class="btn-group pgp-view"
+                 hx-get="^/{{ appSlug }}/browse"
+                 hx-trigger="change"
+                 hx-target="#pgp-grid"
+                 hx-include="#pgp-filters">
+                <label class="btn btn-default"><input type="radio" name="view" value="grid" checked> <i class="fa fa-th"></i> Grid</label>
+                <label class="btn btn-default"><input type="radio" name="view" value="filmstrip"> <i class="fa fa-film"></i> Filmstrip</label>
+            </div>
+            <label class="btn btn-default pgp-toggle" title="Deleted images can be recovered until Rock's cleanup job removes them, about a day after deletion">
+                <input type="checkbox" name="deleted" value="1" class="pgp-deleted-input"
+                       hx-get="^/{{ appSlug }}/browse"
+                       hx-trigger="change"
+                       hx-target="#pgp-grid"
+                       hx-include="#pgp-filters">
+                <i class="fa fa-trash"></i> Recover
+            </label>
+            {%- comment -%} Event filter: set by the filmstrip's event pill, cleared with the chip's × {%- endcomment -%}
+            <input type="hidden" name="event" id="pgp-event-filter" value="">
+            <span class="pgp-event-chip" id="pgp-event-chip">
+                <i class="fa fa-calendar-alt"></i>
+                <span class="pgp-event-chip-name" id="pgp-event-chip-name"></span>
+                <button type="button" class="pgp-event-chip-clear" aria-label="Show all photos" title="Show all photos">&times;</button>
+            </span>
+            <span id="pgp-count" class="pgp-count"></span>
+        </div>
+        <label class="btn btn-primary pgp-upload-btn" for="pgp-file-input">
+            <i class="fa fa-upload"></i> Upload
+        </label>
+        <input type="file" id="pgp-file-input" class="pgp-file-input" accept="image/jpeg,image/png,image/gif,image/tiff,image/bmp,image/webp,.jpg,.jpeg,.png,.gif,.tif,.tiff,.bmp,.webp" multiple>
+    </div>
+
+    {%- comment -%} Upload progress: a tray fixed to the bottom of the window, one summary line plus a file list {%- endcomment -%}
+    <div id="pgp-queue" class="pgp-queue" hidden>
+        <div class="pgp-queue-head">
+            <span class="pgp-queue-title" id="pgp-queue-title">Uploading…</span>
+            <progress id="pgp-queue-total" max="100" value="0"></progress>
+            <button type="button" class="pgp-queue-btn pgp-queue-toggle" aria-expanded="true" title="Show or hide the file list"><i class="fa fa-chevron-down"></i></button>
+            <button type="button" class="pgp-queue-btn pgp-queue-close" title="Close" disabled>&times;</button>
+        </div>
+        <div class="pgp-queue-list" id="pgp-queue-list"></div>
+    </div>
+
+    <div class="pgp-body" id="pgp-drop">
+        {%- comment -%} hx-disinherit: the paging sentinel and cards inside must not inherit hx-include.
+            The sentinel's URL already carries every filter; including #pgp-filters again duplicated
+            the parameters (q=&q= reads as ","), so page 2 matched nothing. {%- endcomment -%}
+        <div id="pgp-grid" class="pgp-grid"
+             hx-get="^/{{ appSlug }}/browse"
+             hx-trigger="load, pgp:refresh"
+             hx-include="#pgp-filters"
+             hx-disinherit="*"></div>
+        <aside id="pgp-detail" class="pgp-detail"></aside>
+    </div>
+
+    {%- comment -%} Image URL builder (Bootstrap modal; moved to <body> by the script) {%- endcomment -%}
+    <div class="modal fade pgp-url-modal" id="pgp-url-modal" tabindex="-1" role="dialog" aria-labelledby="pgp-url-title">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                    <h4 class="modal-title" id="pgp-url-title">Build image URL</h4>
+                    <div class="pgp-url-meta"><span id="pgp-url-name"></span> · Original <span id="pgp-url-dims"></span></div>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-sm-6">
+                            <div class="form-group">
+                                <label class="control-label">Presets</label>
+                                <div class="pgp-url-presets">
+                                    <button type="button" class="btn btn-default btn-xs" data-w="" data-h="" data-mode="max">Full size (max 3840)</button>
+                                    <button type="button" class="btn btn-default btn-xs" data-w="480" data-h="" data-mode="max">Thumbnail 480</button>
+                                    <button type="button" class="btn btn-default btn-xs" data-w="800" data-h="600" data-mode="crop">Card 800×600</button>
+                                    <button type="button" class="btn btn-default btn-xs" data-w="1080" data-h="1080" data-mode="crop">Square 1080</button>
+                                    <button type="button" class="btn btn-default btn-xs" data-w="1920" data-h="" data-mode="max">Full width 1920</button>
+                                    <button type="button" class="btn btn-default btn-xs" data-w="1920" data-h="1080" data-mode="crop">Hero 1920×1080</button>
+                                </div>
+                            </div>
+
+                            <div class="checkbox">
+                                <label><input type="checkbox" id="pgp-url-original"> Original file (full resolution, no resizing)</label>
+                            </div>
+
+                            <div class="pgp-url-resize" id="pgp-url-resize">
+                                <div class="row">
+                                    <div class="col-xs-6 form-group">
+                                        <label class="control-label" for="pgp-url-w">Width (px)</label>
+                                        <input type="number" min="1" step="1" id="pgp-url-w" class="form-control input-sm" placeholder="Auto">
+                                    </div>
+                                    <div class="col-xs-6 form-group">
+                                        <label class="control-label" for="pgp-url-h">Height (px)</label>
+                                        <input type="number" min="1" step="1" id="pgp-url-h" class="form-control input-sm" placeholder="Auto">
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="control-label" for="pgp-url-mode">Fit</label>
+                                    <select id="pgp-url-mode" class="form-control input-sm">
+                                        <option value="max">Fit within (keep the whole image)</option>
+                                        <option value="crop">Crop to fill</option>
+                                        <option value="pad">Pad to exact size</option>
+                                        <option value="stretch">Stretch (distorts)</option>
+                                    </select>
+                                    <p class="help-block" id="pgp-url-mode-hint"></p>
+                                </div>
+
+                                <div class="form-group" id="pgp-url-anchor-group">
+                                    <label class="control-label" for="pgp-url-anchor">Keep in frame</label>
+                                    <select id="pgp-url-anchor" class="form-control input-sm">
+                                        <option value="topleft">Top left</option>
+                                        <option value="topcenter">Top</option>
+                                        <option value="topright">Top right</option>
+                                        <option value="middleleft">Left</option>
+                                        <option value="middlecenter" selected>Center</option>
+                                        <option value="middleright">Right</option>
+                                        <option value="bottomleft">Bottom left</option>
+                                        <option value="bottomcenter">Bottom</option>
+                                        <option value="bottomright">Bottom right</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group" id="pgp-url-bg-group">
+                                    <label class="control-label" for="pgp-url-bg">Padding color</label>
+                                    <input type="color" id="pgp-url-bg" class="pgp-url-color" value="#ffffff">
+                                </div>
+
+                                <div class="checkbox">
+                                    <label><input type="checkbox" id="pgp-url-upscale"> Allow enlarging beyond the original size</label>
+                                </div>
+
+                                <div class="row">
+                                    <div class="col-xs-6 form-group">
+                                        <label class="control-label" for="pgp-url-format">Format</label>
+                                        <select id="pgp-url-format" class="form-control input-sm">
+                                            <option value="">Same as original</option>
+                                            <option value="jpg">JPG</option>
+                                            <option value="png">PNG</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-xs-6 form-group" id="pgp-url-quality-group">
+                                        <label class="control-label" for="pgp-url-quality">JPG quality</label>
+                                        <input type="number" min="1" max="100" step="1" id="pgp-url-quality" class="form-control input-sm" value="90">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="checkbox">
+                                <label><input type="checkbox" id="pgp-url-absolute"> Full URL (include this site's https:// address)</label>
+                            </div>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <label class="control-label" for="pgp-url-output">URL</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" id="pgp-url-output" class="form-control" readonly>
+                                <span class="input-group-btn">
+                                    <button type="button" class="btn btn-primary" id="pgp-url-copy">Copy</button>
+                                </span>
+                            </div>
+                            <div class="pgp-url-preview"><img id="pgp-url-preview" alt="Preview"></div>
+                            <div class="pgp-url-size">
+                                <span id="pgp-url-size"></span>
+                                <a id="pgp-url-open-link" href="#" target="_blank" rel="noopener"><i class="fa fa-external-link"></i> Open</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var fileTypeGuid = '{{ fileTypeGuid }}';
+    var detailUrl = '/api/v2/lava-app/1/{{ appSlug }}/detail?guid=';
+    var restoreUrl = '/api/v2/lava-app/1/{{ appSlug }}/restore';
+    var browseUrl = '/api/v2/lava-app/1/{{ appSlug }}/browse';
+    var processUrl = '/api/dev_uplands/PhotoGalleryPro/Process';
+    var input = document.getElementById('pgp-file-input');
+    var dropZone = document.getElementById('pgp-drop');
+    var queue = document.getElementById('pgp-queue');
+    var queueList = document.getElementById('pgp-queue-list');
+    var queueTitle = document.getElementById('pgp-queue-title');
+    var queueTotal = document.getElementById('pgp-queue-total');
+    var queueClose = queue.querySelector('.pgp-queue-close');
+    var grid = document.getElementById('pgp-grid');
+
+    if (!input || input.dataset.bound) { return; }
+    input.dataset.bound = '1';
+
+    /* POST form fields to an endpoint and require a success marker in the reply.
+       Same CSRF header Helix adds to htmx requests. */
+    function postForm(url, data, okSelector) {
+        return fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                'X-Helix-CSRF-Protection': 'true',
+                'HX-Request': 'true'
+            },
+            body: new URLSearchParams(data).toString()
+        }).then(function (response) {
+            return response.text().then(function (text) {
+                if (!response.ok) {
+                    throw new Error('Request failed (' + response.status + ' ' + response.statusText + '): ' + url);
+                }
+                var reply = document.createElement('template');
+                reply.innerHTML = text;
+                if (reply.content.querySelector(okSelector)) { return; }
+                throw new Error(reply.content.textContent.trim().replace(/\s+/g, ' ') || 'Unexpected reply from ' + url);
+            });
+        });
+    }
+
+    /* Start server-side processing (thumbnail, mid-res, metadata import). With a guid, that
+       photo is queued again first (Retry, Reprocess). Returns at once; tiles poll for the result. */
+    function startProcessing(guid) {
+        var url = processUrl + (guid ? '?guid=' + encodeURIComponent(guid) : '');
+        return fetch(url, { method: 'POST', credentials: 'same-origin', body: '' })
+            .then(function (response) {
+                if (!response.ok) { throw new Error('Processing could not start (' + response.status + ' ' + response.statusText + ')'); }
+            });
+    }
+
+    /* Replace one tile with a fresh copy */
+    function refreshTile(guid) {
+        var view = document.querySelector('.pgp-strip') ? 'filmstrip' : 'grid';
+        var selector = view === 'filmstrip' ? '.pgp-thumb' : '.pgp-card';
+        var tile = Array.prototype.find.call(document.querySelectorAll(selector + '[data-guid]'), function (t) { return sameGuid(t.dataset.guid, guid); });
+        var wrap = tile ? tile.closest('.pgp-card-wrap, .pgp-thumb-wrap') : null;
+        if (!wrap || wrap.dataset.refreshing) { return; }
+        wrap.dataset.refreshing = '1';
+        htmx.ajax('GET', browseUrl + '?single=1&view=' + view + '&guid=' + encodeURIComponent(guid), { target: wrap, swap: 'outerHTML' });
+    }
+
+    /* A tile reload that fails (busy server, Lava error) keeps the old tile; the next check tries again */
+    document.body.addEventListener('htmx:beforeSwap', function (e) {
+        var target = e.detail.target;
+        if (!target || !target.dataset || !target.dataset.refreshing) { return; }
+        var text = e.detail.xhr ? e.detail.xhr.responseText || '' : '';
+        if (!e.detail.xhr || e.detail.xhr.status !== 200 || text.indexOf('Lava Error') >= 0 || text.indexOf('data-guid') < 0) {
+            e.detail.shouldSwap = false;
+            delete target.dataset.refreshing;
+        }
+    });
+    ['htmx:sendError', 'htmx:timeout'].forEach(function (name) {
+        document.body.addEventListener(name, function (e) {
+            var target = e.detail && e.detail.target;
+            if (target && target.dataset) { delete target.dataset.refreshing; }
+        });
+    });
+
+    /* Processing tiles (data-pgp-poll): one light status check for all of them every 5 s
+       (browse?status=1), slower after an error, paused while the tab is hidden. Only a tile whose
+       photo turned Ready or Failed is reloaded. */
+    var pollDelay = 5000;
+    function pollTiles() {
+        var guids = [];
+        document.querySelectorAll('[data-pgp-poll] [data-guid]').forEach(function (t) {
+            var g = String(t.dataset.guid).toLowerCase();
+            if (guids.indexOf(g) < 0 && guids.length < 100) { guids.push(g); }
+        });
+        if (!guids.length || document.hidden) { setTimeout(pollTiles, 5000); return; }
+        fetch(browseUrl + '?status=1&guids=' + guids.join(','), {
+            credentials: 'same-origin',
+            headers: { 'X-Helix-CSRF-Protection': 'true' }
+        }).then(function (response) {
+            if (!response.ok) { throw new Error(response.status); }
+            return response.text();
+        }).then(function (text) {
+            if (text.indexOf('pgp-status-reply') < 0) { throw new Error('reply'); }
+            var reply = new DOMParser().parseFromString(text, 'text/html');
+            reply.querySelectorAll('i[data-state]').forEach(function (i) {
+                if (i.dataset.state === 'Ready' || i.dataset.state === 'Failed') { refreshTile(i.dataset.guid); }
+            });
+            pollDelay = 5000;
+        }).catch(function () {
+            pollDelay = Math.min(pollDelay * 2, 30000);
+        }).then(function () {
+            setTimeout(pollTiles, pollDelay);
+        });
+    }
+    setTimeout(pollTiles, 5000);
+
+    /* Delete on a failed tile: same soft delete and Undo as the details panel */
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest('.pgp-tile-delete');
+        if (!button || !button.dataset.guid) { return; }
+        var guid = button.dataset.guid;
+        var name = button.dataset.name || 'this photo';
+        if (!window.confirm('Delete ' + name + '?')) { return; }
+        button.disabled = true;
+        postForm('/api/v2/lava-app/1/{{ appSlug }}/delete', { guid: guid }, '[data-pgp-deleted]').then(function () {
+            var panel = detail.querySelector('.pgp-detail-panel[data-guid]');
+            if (panel && sameGuid(panel.dataset.guid, guid)) { detail.innerHTML = ''; }
+            if (selected.indexOf(String(guid).toLowerCase()) >= 0) {
+                setSelection(selected.filter(function (g) { return !sameGuid(g, guid); }));
+            }
+            htmx.trigger(grid, 'pgp:refresh');
+            showDeletedModal(guid, name);
+        }).catch(function (error) {
+            button.disabled = false;
+            reportFailure({ target: grid }, error && error.message ? error.message : 'Delete failed.');
+        });
+    });
+
+    /* Retry (failed tile or details panel) and Reprocess (details panel) */
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest('.pgp-retry, .pgp-reprocess');
+        if (!button || !button.dataset.guid) { return; }
+        var guid = button.dataset.guid;
+        button.disabled = true;
+        startProcessing(guid).then(function () {
+            refreshTile(guid);
+            var panel = detail.querySelector('.pgp-detail-panel[data-guid]');
+            if (panel && sameGuid(panel.dataset.guid, guid)) { loadDetail(guid); }
+        }).catch(function (error) {
+            button.disabled = false;
+            reportFailure({ target: grid }, error && error.message ? error.message : 'Processing could not start.');
+        });
+    });
+
+    /* Upload */
+    function uploadOne(file, onProgress) {
+        return new Promise(function (resolve) {
+            var row = document.createElement('div');
+            row.className = 'pgp-queue-item';
+            row.innerHTML = '<span class="pgp-queue-name"></span><progress max="100" value="0"></progress><span class="pgp-queue-state">Waiting</span>';
+            row.querySelector('.pgp-queue-name').textContent = file.name;
+            /* Newest (the file uploading now) on top, so it stays in view in a long batch */
+            queueList.insertBefore(row, queueList.firstChild);
+
+            var bar = row.querySelector('progress');
+            var state = row.querySelector('.pgp-queue-state');
+            var data = new FormData();
+            data.append('file', file, file.name);
+
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/FileUploader.ashx?isBinaryFile=T&fileTypeGuid=' + fileTypeGuid + '&IsTemporary=false');
+            xhr.upload.onprogress = function (e) {
+                if (e.lengthComputable) {
+                    bar.value = Math.round(e.loaded / e.total * 100);
+                    state.textContent = bar.value + '%';
+                    if (onProgress) { onProgress(e.loaded / e.total); }
+                }
+            };
+            xhr.onload = function () {
+                if (xhr.status === 200) {
+                    var result = null;
+                    try { result = JSON.parse(xhr.responseText); } catch (err) { }
+                    bar.value = 100;
+                    /* Thumbnail, mid-res and metadata import happen on the server after the batch */
+                    state.textContent = 'Uploaded · processing';
+                    row.classList.add('is-done');
+                    resolve(result);
+                } else {
+                    state.textContent = xhr.responseText || ('Error ' + xhr.status);
+                    row.classList.add('is-error');
+                    resolve(null);
+                }
+            };
+            xhr.onerror = function () {
+                state.textContent = 'Network error';
+                row.classList.add('is-error');
+                resolve(null);
+            };
+            xhr.send(data);
+        });
+    }
+
+    /* File types the server can process (RenditionBuilder); anything else is not uploaded */
+    var supportedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/tiff', 'image/bmp', 'image/webp'];
+    var supportedExtensions = ['jpg', 'jpeg', 'jpe', 'png', 'gif', 'tif', 'tiff', 'bmp', 'webp'];
+    function fileExtension(name) {
+        var dot = String(name).lastIndexOf('.');
+        return dot > 0 ? String(name).slice(dot + 1).toLowerCase() : '';
+    }
+    function isSupported(file) {
+        var ext = fileExtension(file.name);
+        if (file.type) { return supportedTypes.indexOf(file.type.toLowerCase()) >= 0 && (!ext || supportedExtensions.indexOf(ext) >= 0); }
+        return supportedExtensions.indexOf(ext) >= 0;
+    }
+    function rejectReason(file) {
+        var ext = fileExtension(file.name);
+        if (ext === 'heic' || ext === 'heif' || /heic|heif/i.test(file.type)) { return 'Not uploaded: HEIC isn’t supported. Export it as JPEG first.'; }
+        if (file.type && file.type.indexOf('image/') !== 0) { return 'Not uploaded: not an image.'; }
+        return 'Not uploaded: ' + (ext ? ext.toUpperCase() + ' files aren’t' : 'this file type isn’t') + ' supported. Use JPEG, PNG, GIF, TIFF, BMP or WebP.';
+    }
+    function rejectRow(file) {
+        var row = document.createElement('div');
+        row.className = 'pgp-queue-item is-warning';
+        row.innerHTML = '<span class="pgp-queue-name"></span><span class="pgp-queue-state"></span>';
+        row.querySelector('.pgp-queue-name').textContent = file.name;
+        row.querySelector('.pgp-queue-state').textContent = rejectReason(file);
+        queueList.insertBefore(row, queueList.firstChild);
+    }
+
+    async function uploadAll(files) {
+        var all = Array.prototype.slice.call(files);
+        var images = all.filter(isSupported);
+        var rejected = all.filter(function (f) { return !isSupported(f); });
+        if (!all.length) { return; }
+
+        /* A new batch replaces a finished one in the tray */
+        if (!queue.classList.contains('is-busy')) { queueList.innerHTML = ''; }
+        queue.classList.add('is-busy');
+        queue.classList.remove('has-errors');
+        queueClose.disabled = true;
+        queue.hidden = false;
+        var first = null;
+        var newGuids = [];
+        var uploaded = 0;
+        var failed = 0;
+        rejected.forEach(rejectRow);
+        if (!images.length) {
+            queue.classList.remove('is-busy');
+            queueClose.disabled = false;
+            queueTotal.value = 0;
+            queueTitle.textContent = 'Nothing uploaded · ' + rejected.length + ' file' + (rejected.length === 1 ? '' : 's') + ' not supported';
+            queue.classList.add('has-errors');
+            return;
+        }
+
+        for (var i = 0; i < images.length; i++) {
+            queueTitle.textContent = 'Uploading ' + (i + 1) + ' of ' + images.length;
+            var index = i;
+            var result = await uploadOne(images[i], function (fraction) {
+                queueTotal.value = Math.round((index + fraction) / images.length * 100);
+            });
+            if (result) { uploaded++; } else { failed++; }
+            if (result && !first) { first = result; }
+            if (result && result.Guid) { newGuids.push(String(result.Guid).toLowerCase()); }
+            queueTotal.value = Math.round((i + 1) / images.length * 100);
+        }
+
+        queue.classList.remove('is-busy');
+        queueClose.disabled = false;
+        queueTitle.textContent = uploaded + ' uploaded · processing' + (failed ? ' · ' + failed + ' failed' : '') +
+            (rejected.length ? ' · ' + rejected.length + ' not supported' : '');
+        queue.classList.toggle('has-errors', failed > 0 || rejected.length > 0);
+
+        /* The job also runs every 2 minutes, so a failed start only delays processing */
+        if (first) {
+            startProcessing().catch(function (error) {
+                if (window.console) { console.warn('[pgp] processing start failed', error); }
+            });
+        }
+
+        htmx.trigger(grid, 'pgp:refresh');
+
+        /* One new photo opens its details; several are selected and open the batch panel */
+        if (newGuids.length > 1) {
+            setSelection(newGuids);
+        } else if (first && first.Guid) {
+            htmx.ajax('GET', detailUrl + first.Guid, { target: '#pgp-detail' });
+        }
+
+        /* Close by itself when everything worked; failures stay until closed */
+        if (!failed && !rejected.length) {
+            setTimeout(function () {
+                if (!queue.classList.contains('is-busy')) { queue.hidden = true; }
+            }, 5000);
+        }
+    }
+
+    queue.addEventListener('click', function (e) {
+        if (e.target.closest('.pgp-queue-close')) { queue.hidden = true; return; }
+        var toggle = e.target.closest('.pgp-queue-toggle');
+        if (toggle) {
+            var collapsed = queue.classList.toggle('is-collapsed');
+            toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        }
+    });
+
+    input.addEventListener('change', function () {
+        uploadAll(input.files);
+        input.value = '';
+    });
+
+    ['dragenter', 'dragover'].forEach(function (type) {
+        dropZone.addEventListener(type, function (e) {
+            e.preventDefault();
+            dropZone.classList.add('is-dragging');
+        });
+    });
+    dropZone.addEventListener('dragleave', function (e) {
+        if (!dropZone.contains(e.relatedTarget)) { dropZone.classList.remove('is-dragging'); }
+    });
+    dropZone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        dropZone.classList.remove('is-dragging');
+        uploadAll(e.dataTransfer.files);
+    });
+
+    /* Filmstrip: neighbouring thumbnail of the active one, or null */
+    function siblingThumb(direction) {
+        var thumbs = Array.prototype.slice.call(document.querySelectorAll('.pgp-thumb'));
+        var index = thumbs.indexOf(document.querySelector('.pgp-thumb.is-active'));
+        if (index < 0) { return null; }
+        return thumbs[direction === 'next' ? index + 1 : index - 1] || null;
+    }
+
+    /* Filmstrip: enable/disable the stage arrows */
+    function updateStageNav() {
+        var prev = document.querySelector('.pgp-stage-nav.is-prev');
+        var next = document.querySelector('.pgp-stage-nav.is-next');
+        if (prev) { prev.disabled = !siblingThumb('prev'); }
+        if (next) { next.disabled = !siblingThumb('next'); }
+    }
+
+    /* Search: clear button empties the field and reloads the gallery */
+    document.addEventListener('click', function (e) {
+        var clear = e.target.closest('.pgp-search-clear');
+        if (!clear) { return; }
+        var search = clear.parentElement.querySelector('.pgp-search');
+        search.value = '';
+        htmx.trigger(search, 'search');
+        search.focus();
+    });
+
+    /* Detail panel: open means it has content; the Details toggle reflects that */
+    var detail = document.getElementById('pgp-detail');
+    function detailIsOpen() { return detail.innerHTML.trim() !== ''; }
+    function loadDetail(guid) { htmx.ajax('GET', detailUrl + guid, { target: '#pgp-detail' }); }
+    function syncDetailsToggle() {
+        var toggle = document.querySelector('.pgp-details-toggle');
+        if (!toggle) { return; }
+        var open = detailIsOpen();
+        toggle.classList.toggle('is-active', open);
+        toggle.setAttribute('aria-pressed', open ? 'true' : 'false');
+    }
+
+    /* Filmstrip: thumbnail selects the stage image; stage arrows step; Details toggles the panel */
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('.pgp-close')) { syncDetailsToggle(); return; }
+
+        var toggle = e.target.closest('.pgp-details-toggle');
+        if (toggle) {
+            if (detailIsOpen()) {
+                detail.innerHTML = '';
+                syncDetailsToggle();
+            } else {
+                var current = document.querySelector('.pgp-thumb.is-active');
+                if (current) { loadDetail(current.dataset.guid); }
+            }
+            return;
+        }
+
+        var nav = e.target.closest('.pgp-stage-nav');
+        if (nav) {
+            var target = siblingThumb(nav.dataset.step);
+            if (target) { target.click(); }
+            return;
+        }
+
+        var thumb = e.target.closest('.pgp-thumb');
+        if (!thumb) { return; }
+
+        showThumb(thumb);
+
+        /* Only follow the selection when the panel is already open */
+        if (detailIsOpen()) { loadDetail(thumb.dataset.guid); }
+    });
+
+    /* Filmstrip: put a thumbnail on the stage and mark it active */
+    function showThumb(thumb) {
+        var stage = document.getElementById('pgp-stage-img');
+        var caption = document.getElementById('pgp-stage-caption');
+        var stageBox = document.getElementById('pgp-stage');
+        if (stage) {
+            if (thumb.dataset.stage) { stage.src = thumb.dataset.stage; } else { stage.removeAttribute('src'); }
+        }
+        if (stageBox) { stageBox.classList.toggle('is-pending', !thumb.dataset.stage); }
+        stageGuid = thumb.dataset.guid;
+        if (caption) { caption.textContent = thumb.dataset.name; }
+        showStageEvent(thumb);
+
+        document.querySelectorAll('.pgp-thumb.is-active').forEach(function (el) { el.classList.remove('is-active'); });
+        thumb.classList.add('is-active');
+        thumb.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+        updateStageNav();
+        syncStageRating();
+    }
+
+    /* Stage pill: the photo's most recent linked event, "+n" for more, all names in the tooltip */
+    function showStageEvent(thumb) {
+        var pill = document.getElementById('pgp-stage-event');
+        if (!pill) { return; }
+        var count = parseInt(thumb.dataset.eventCount, 10) || 0;
+        pill.classList.toggle('is-empty', count === 0);
+        pill.dataset.eventGuid = thumb.dataset.eventGuid || '';
+        pill.dataset.eventLabel = (thumb.dataset.event || '') + (thumb.dataset.eventDate ? ' · ' + thumb.dataset.eventDate : '');
+        pill.title = 'Show all photos from this event' + (count > 1 ? ' (also linked: ' + (thumb.dataset.eventNames || '') + ')' : '');
+        pill.querySelector('.pgp-event-pill-name').textContent = thumb.dataset.event || '';
+        pill.querySelector('.pgp-event-pill-more').textContent = count > 1 ? '+' + (count - 1) : '';
+    }
+
+    /* Event filter: the pill filters the gallery to its occurrence; the toolbar chip shows it and clears it */
+    var eventFilter = document.getElementById('pgp-event-filter');
+    var eventChip = document.getElementById('pgp-event-chip');
+    function setEventFilter(guid, label) {
+        eventFilter.value = guid || '';
+        document.getElementById('pgp-event-chip-name').textContent = label || '';
+        eventChip.classList.toggle('is-on', !!guid);
+        htmx.trigger(grid, 'pgp:refresh');
+    }
+    document.addEventListener('click', function (e) {
+        var pill = e.target.closest('#pgp-stage-event');
+        if (pill && pill.dataset.eventGuid) {
+            setEventFilter(pill.dataset.eventGuid, pill.dataset.eventLabel);
+            return;
+        }
+        if (e.target.closest('.pgp-event-chip-clear')) { setEventFilter('', ''); }
+    });
+
+    /* Filmstrip: a polling tile that turns ready replaces itself and loses is-active.
+       Put the selection back, and show the stage image once it exists. */
+    var stageGuid = null;
+    function restoreActiveThumb() {
+        var active = document.querySelector('.pgp-thumb.is-active');
+        var stageBox = document.getElementById('pgp-stage');
+        if (active) {
+            stageGuid = active.dataset.guid;
+            if (stageBox && stageBox.classList.contains('is-pending') && active.dataset.stage) { showThumb(active); }
+            return;
+        }
+        if (!stageGuid) { return; }
+        var match = Array.prototype.find.call(document.querySelectorAll('.pgp-thumb'), function (t) { return sameGuid(t.dataset.guid, stageGuid); });
+        if (match) { showThumb(match); }
+    }
+
+    /* Switching to filmstrip keeps the image open in the detail panel on the stage.
+       If it isn't in the first page, load more pages (up to 10) until it turns up. */
+    var pendingGuid = null;
+    var pendingPages = 0;
+
+    function selectedGuid() {
+        var panel = detail.querySelector('.pgp-detail-panel[data-guid]');
+        return panel ? panel.dataset.guid.toLowerCase() : null;
+    }
+
+    function trySelectPending() {
+        if (!pendingGuid) { return; }
+        var thumbs = document.querySelectorAll('.pgp-thumb');
+        if (!thumbs.length) { return; } /* filmstrip not loaded yet */
+
+        var match = Array.prototype.find.call(thumbs, function (t) {
+            return (t.dataset.guid || '').toLowerCase() === pendingGuid;
+        });
+        if (match) {
+            pendingGuid = null;
+            showThumb(match);
+            return;
+        }
+
+        var more = document.querySelector('.pgp-strip .pgp-more');
+        if (more && pendingPages < 10) {
+            pendingPages++;
+            htmx.trigger(more, 'intersect');
+        } else {
+            pendingGuid = null; /* not in the current results */
+        }
+    }
+
+    document.addEventListener('change', function (e) {
+        if (e.target.name !== 'view') { return; }
+        e.target.blur(); /* a focused radio takes ← / → and would switch the view back */
+        if (e.target.value !== 'filmstrip') { return; }
+        pendingGuid = selectedGuid();
+        pendingPages = 0;
+    });
+
+    /* Details panel: fixed to the window so its whole height is always on screen. Its top
+       follows the gallery until the gallery scrolls under Rock's header (the page scrolls
+       inside #content-wrapper, not the window); its right edge lines up with the gallery. */
+    var scrollHost = document.getElementById('content-wrapper');
+    var positionQueued = false;
+    function positionDetail() {
+        positionQueued = false;
+        var body = dropZone.getBoundingClientRect();
+        var minTop = (scrollHost ? Math.max(0, scrollHost.getBoundingClientRect().top) : 0) + 12;
+        detail.style.top = Math.max(minTop, body.top) + 'px';
+        detail.style.right = Math.max(8, window.innerWidth - body.right) + 'px';
+    }
+    function queuePosition() {
+        if (positionQueued) { return; }
+        positionQueued = true;
+        window.requestAnimationFrame(positionDetail);
+    }
+    document.addEventListener('scroll', queuePosition, true);
+    window.addEventListener('resize', queuePosition);
+
+    /* Keywords use Rock's long-list picker (Chosen), as Rock's enhanced Defined Value picker does */
+    /* data-allow-add="{input name}": typing a value that isn't listed and pressing Enter adds it
+       (lowercase, no commas) as a selected option marked data-new; the names of selected new
+       options go to that hidden input, and update.lava matches or creates them. */
+    function syncNewChoices(select) {
+        var hidden = select.closest('.form-group').querySelector('input[name="' + select.dataset.allowAdd + '"]');
+        if (!hidden) { return; }
+        hidden.value = Array.prototype.filter.call(select.options, function (o) { return o.selected && o.dataset.new; })
+            .map(function (o) { return o.text; }).join(',');
+    }
+    function addChoice(select, text) {
+        var name = (text || '').toLowerCase().replace(/[,']/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!name) { return false; }
+        var match = Array.prototype.find.call(select.options, function (o) { return o.text.trim().toLowerCase() === name; });
+        if (match) {
+            match.selected = true;
+        } else {
+            var option = new Option(name, 'new:' + name, true, true);
+            option.dataset.new = '1';
+            select.appendChild(option);
+        }
+        syncNewChoices(select);
+        jQuery(select).trigger('chosen:updated').trigger('change');
+        return true;
+    }
+    function enhancePickers() {
+        if (!window.jQuery || !jQuery.fn.chosen) { return; }
+        detail.querySelectorAll('select.pgp-chosen:not(.pgp-chosen-ready)').forEach(function (select) {
+            select.classList.add('pgp-chosen-ready');
+            var allowAdd = !!select.dataset.allowAdd;
+            jQuery(select)
+                .chosen({
+                    width: '100%',
+                    search_contains: true,
+                    placeholder_text_multiple: select.dataset.placeholder || 'Select…',
+                    no_results_text: allowAdd ? 'Press Enter to add' : 'No match for'
+                })
+                .on('change', function () {
+                    if (allowAdd) { syncNewChoices(select); }
+                    var form = select.closest('.pgp-edit');
+                    if (form) { form.dataset.dirty = '1'; }
+                });
+            if (!allowAdd) { return; }
+            var container = select.nextElementSibling;
+            var search = container && container.querySelector('input.chosen-search-input');
+            if (!search) { return; }
+            search.addEventListener('keydown', function (e) {
+                if (e.key !== 'Enter') { return; }
+                /* A highlighted match is Chosen's to select; otherwise add what was typed */
+                if (container.querySelector('.chosen-results li.highlighted')) { return; }
+                e.preventDefault();
+                if (addChoice(select, search.value)) {
+                    search.value = '';
+                    jQuery(select).trigger('chosen:close');
+                }
+            });
+        });
+    }
+
+    /* ===== Multi-select (grid) and the batch panel =====
+       Click a tile's check circle to select it; once anything is selected, clicking a tile
+       toggles it too. Shift-click selects a range, Ctrl/Cmd-click starts a selection, Esc
+       clears. The side panel then shows the batch editor (batch.lava) for the selection. */
+    var batchUrl = '/api/v2/lava-app/1/{{ appSlug }}/batch';
+    var selected = [];
+    var lastToggled = null;
+    var shell = document.querySelector('.pgp');
+
+    function gridGuids() {
+        return Array.prototype.map.call(grid.querySelectorAll('.pgp-card[data-guid]'), function (c) { return c.dataset.guid; });
+    }
+    function markSelection() {
+        grid.querySelectorAll('.pgp-card-wrap').forEach(function (wrap) {
+            var card = wrap.querySelector('.pgp-card');
+            var on = !!card && selected.indexOf(card.dataset.guid) >= 0;
+            wrap.classList.toggle('is-selected', on);
+            var box = wrap.querySelector('.pgp-select');
+            if (box) { box.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+        });
+        shell.classList.toggle('is-selecting', selected.length > 0);
+    }
+    function setSelection(list) {
+        selected = list.filter(function (g, i) { return g && list.indexOf(g) === i; });
+        markSelection();
+        syncBatchPanel();
+    }
+    function toggleSelect(guid, range) {
+        var list = selected.slice();
+        if (range && lastToggled) {
+            var all = gridGuids();
+            var a = all.indexOf(lastToggled), b = all.indexOf(guid);
+            if (a >= 0 && b >= 0) {
+                all.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function (g) { if (list.indexOf(g) < 0) { list.push(g); } });
+                lastToggled = guid;
+                setSelection(list);
+                return;
+            }
+        }
+        var at = list.indexOf(guid);
+        if (at >= 0) { list.splice(at, 1); } else { list.push(guid); }
+        lastToggled = guid;
+        setSelection(list);
+    }
+    function openBatch() {
+        htmx.ajax('POST', batchUrl, { target: '#pgp-detail', values: { guids: selected.join(',') } });
+    }
+    /* Keep an open batch panel in step with the selection (count, GUIDs, thumbnails) without
+       reloading it, so choices already made in it stay */
+    function syncBatchPanel() {
+        var panel = detail.querySelector('#pgp-batch');
+        if (!selected.length) {
+            if (panel) { detail.innerHTML = ''; }
+            return;
+        }
+        if (!panel) { openBatch(); return; }
+        panel.querySelector('input[name="guids"]').value = selected.join(',');
+        panel.querySelectorAll('.pgp-batch-count').forEach(function (el) { el.textContent = selected.length; });
+        panel.querySelectorAll('.pgp-batch-plural').forEach(function (el) { el.textContent = selected.length === 1 ? '' : 's'; });
+        var strip = panel.querySelector('.pgp-batch-thumbs');
+        if (strip) {
+            var html = '';
+            selected.slice(0, 12).forEach(function (g) {
+                var img = grid.querySelector('.pgp-card[data-guid="' + g + '"] img');
+                html += img ? '<img src="' + img.getAttribute('src') + '" alt="">' : '<span class="pgp-batch-thumb-pending"><i class="fa fa-image"></i></span>';
+            });
+            if (selected.length > 12) { html += '<span class="pgp-batch-more">+' + (selected.length - 12) + '</span>'; }
+            strip.innerHTML = html;
+        }
+    }
+
+    /* Capture phase: runs before htmx opens the details panel for a tile */
+    document.addEventListener('click', function (e) {
+        var box = e.target.closest('.pgp-select');
+        var card = box ? null : e.target.closest('#pgp-grid .pgp-card');
+        if (!box && !card) { return; }
+        if (card && !selected.length && !e.metaKey && !e.ctrlKey && !e.shiftKey) { return; }
+        var guid = (box || card).dataset.guid;
+        if (!guid) { return; }
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSelect(guid, e.shiftKey);
+    }, true);
+
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('.pgp-batch-clear')) { setSelection([]); }
+        else if (e.target.closest('.pgp-batch-all')) { setSelection(selected.concat(gridGuids())); }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && selected.length && !e.target.closest('input, textarea, select, .chosen-container')) { setSelection([]); }
+    });
+    /* Selection is for the grid only: switching to filmstrip or the deleted view clears it */
+    document.getElementById('pgp-filters').addEventListener('change', function (e) {
+        if ((e.target.name === 'view' && e.target.value !== 'grid') || e.target.name === 'deleted') { setSelection([]); }
+    });
+
+    document.body.addEventListener('htmx:afterSettle', function (e) {
+        markSelection();
+        var target = e.detail && e.detail.target;
+        if (!target) { return; }
+        if (target.id === 'pgp-detail' && detail.querySelector('#pgp-batch')) { syncBatchPanel(); }
+        /* After Apply: refresh the gallery (keywords, events, public show on the tiles) */
+        if (target.id === 'pgp-batch-status' && target.querySelector('[data-pgp-batch-done]')) {
+            htmx.trigger(grid, 'pgp:refresh');
+        }
+    });
+
+    /* Re-check arrows and the Details toggle after any swap (infinite scroll, panel loads) */
+    document.body.addEventListener('htmx:afterSettle', function () {
+        positionDetail();
+        enhancePickers();
+        trySelectPending();
+        restoreActiveThumb();
+        updateStageNav();
+        syncDetailsToggle();
+        syncStageRating();
+    });
+
+    /* ---------- Rating (Rock "Rating" attribute, 0 = none, 1-5 stars) ---------- */
+    var rateUrl = '/api/v2/lava-app/1/{{ appSlug }}/rate';
+    var rateChain = Promise.resolve();
+    var NONE = '⊘';
+    var STAR = '★';
+
+    function sameGuid(a, b) { return (a || '').toLowerCase() === (b || '').toLowerCase(); }
+
+    /* Thumbnail badge markup; matches browse.lava */
+    function ratingBadge(n) {
+        if (!n) { return '<span class="pgp-rating is-none" title="No rating">' + NONE + '</span>'; }
+        var html = '<span class="pgp-rating" title="' + n + ' of 5 stars">';
+        for (var i = 1; i <= 5; i++) { html += '<i' + (i <= n ? ' class="is-on"' : '') + '>' + STAR + '</i>'; }
+        return html + '</span>';
+    }
+
+    /* Light up a row of [data-rate] / [data-filter-rate] buttons for value n ('' = nothing) */
+    function paintRateButtons(container, n, attr) {
+        if (!container) { return; }
+        container.querySelectorAll('[' + attr + ']').forEach(function (btn) {
+            var v = parseInt(btn.getAttribute(attr), 10);
+            var on = n !== '' && n !== null && (v === 0 ? Number(n) === 0 : v <= Number(n));
+            btn.classList.toggle('is-on', on);
+        });
+    }
+
+    function syncStageRating() {
+        var active = document.querySelector('.pgp-thumb.is-active');
+        paintRateButtons(document.getElementById('pgp-stage-rating'), active ? (active.dataset.rating || 0) : '', 'data-rate');
+    }
+
+    function currentRating(guid) {
+        var tiles = document.querySelectorAll('.pgp-thumb[data-guid], .pgp-card[data-guid]');
+        for (var i = 0; i < tiles.length; i++) {
+            if (sameGuid(tiles[i].dataset.guid, guid)) { return parseInt(tiles[i].dataset.rating, 10) || 0; }
+        }
+        var checked = document.querySelector('.pgp-detail-panel .pgp-rating-input input:checked');
+        return checked ? parseInt(checked.value, 10) : 0;
+    }
+
+    /* Show rating n for an image everywhere it appears: thumbnails, stage, details panel */
+    function applyRating(guid, n) {
+        document.querySelectorAll('.pgp-thumb[data-guid], .pgp-card[data-guid]').forEach(function (tile) {
+            if (!sameGuid(tile.dataset.guid, guid)) { return; }
+            tile.dataset.rating = n;
+            var badge = tile.querySelector('.pgp-rating');
+            if (badge) { badge.outerHTML = ratingBadge(n); }
+        });
+        syncStageRating();
+        var panel = document.querySelector('.pgp-detail-panel[data-guid]');
+        if (panel && sameGuid(panel.dataset.guid, guid)) {
+            var radio = panel.querySelector('.pgp-rating-input input[value="' + n + '"]');
+            if (radio) { radio.checked = true; }
+        }
+    }
+
+    /* POST the rating and read the endpoint's reply directly (no htmx swap involved) */
+    function postRating(guid, n) {
+        return postForm(rateUrl, { guid: guid, rating: String(n) }, '.pgp-rate-ok');
+    }
+
+    /* Optimistic update, then save; requests run one at a time so the last click wins */
+    function setRating(guid, n) {
+        if (!guid) { return; }
+        var previous = currentRating(guid);
+        if (previous === n) { return; }
+        applyRating(guid, n);
+
+        rateChain = rateChain.then(function () {
+            return postRating(guid, n);
+        }).catch(function (error) {
+            applyRating(guid, previous);
+            if (window.console) { console.warn('[pgp] rate failed', guid, n, error); }
+            reportFailure({ target: grid }, error && error.message ? error.message : 'Rating not saved.');
+        });
+    }
+
+    /* Filmstrip stage stars, and the details panel stars */
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('#pgp-stage-rating [data-rate]');
+        if (!btn) { return; }
+        var active = document.querySelector('.pgp-thumb.is-active');
+        if (active) { setRating(active.dataset.guid, parseInt(btn.dataset.rate, 10)); }
+    });
+    document.addEventListener('change', function (e) {
+        if (!e.target.matches('.pgp-rating-input input')) { return; }
+        var panel = e.target.closest('.pgp-detail-panel[data-guid]');
+        if (panel) { setRating(panel.dataset.guid, parseInt(e.target.value, 10)); }
+    });
+
+    /* Keys 0-5 rate the filmstrip image, or the image open in the details panel (grid view) */
+    document.addEventListener('keydown', function (e) {
+        if (!/^[0-5]$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) { return; }
+        if (document.body.classList.contains('modal-open')) { return; }
+        if (e.target.closest('input, textarea, select, [contenteditable]')) { return; }
+        var active = document.querySelector('.pgp-thumb.is-active');
+        var panel = document.querySelector('.pgp-detail-panel[data-guid] .pgp-rating-input');
+        var guid = active ? active.dataset.guid : (panel ? panel.closest('.pgp-detail-panel').dataset.guid : null);
+        if (!guid) { return; }
+        e.preventDefault();
+        setRating(guid, parseInt(e.key, 10));
+    });
+
+    /* Toolbar rating filter: click a value to filter, click it again to clear */
+    var ratingFilter = document.getElementById('pgp-rating-filter');
+    var ratingFilterValue = document.getElementById('pgp-rating-filter-value');
+    function paintRatingFilter() {
+        paintRateButtons(ratingFilter, ratingFilterValue.value, 'data-filter-rate');
+        ratingFilter.classList.toggle('is-active', ratingFilterValue.value !== '');
+    }
+    ratingFilter.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-filter-rate]');
+        if (!btn) { return; }
+        var value = btn.dataset.filterRate;
+        ratingFilterValue.value = ratingFilterValue.value === value ? '' : value;
+        paintRatingFilter();
+        htmx.trigger(ratingFilter, 'pgp:filter');
+    });
+
+    /* hx-confirm: use Rock's modal (bootbox) instead of the browser's confirm() */
+    function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+    document.body.addEventListener('htmx:confirm', function (e) {
+        if (!e.detail.question || !e.target.closest('.pgp')) { return; }
+        e.preventDefault();
+        var message = e.detail.question;
+        if (window.Rock && Rock.dialogs && window.bootbox) {
+            Rock.dialogs.confirm(escapeHtml(message).replace(/\n/g, '<br>'), function (ok) {
+                if (ok) { e.detail.issueRequest(true); }
+            });
+        } else if (window.confirm(message)) {
+            e.detail.issueRequest(true);
+        }
+    });
+
+    /* Surface failed requests (htmx 2 does not swap error responses) */
+    function reportFailure(e, text) {
+        if (!e.target.closest || !e.target.closest('.pgp')) { return; }
+        if (window.Rock && Rock.dialogs && window.bootbox) { Rock.dialogs.alert(escapeHtml(text)); }
+        else { alert(text); }
+    }
+    document.body.addEventListener('htmx:responseError', function (e) {
+        var xhr = e.detail.xhr;
+        reportFailure(e, 'Request failed (' + xhr.status + ' ' + xhr.statusText + '): ' + e.detail.pathInfo.requestPath);
+    });
+    document.body.addEventListener('htmx:sendError', function (e) {
+        reportFailure(e, 'Network error: ' + e.detail.pathInfo.requestPath);
+    });
+
+    /* Delete: close the panel, refresh the gallery, and offer Undo in a modal.
+       Recover (restore): refresh the gallery. */
+    document.body.addEventListener('htmx:afterSwap', function (e) {
+        var target = e.detail && e.detail.target;
+        if (!target || target.id !== 'pgp-detail') { return; }
+        if (!e.detail.requestConfig || e.detail.requestConfig.verb === 'get') { target.scrollTop = 0; }
+
+        var deleted = target.querySelector('[data-pgp-deleted]');
+        if (deleted) {
+            var guid = deleted.dataset.guid;
+            var name = deleted.dataset.name;
+            target.innerHTML = '';
+            htmx.trigger(grid, 'pgp:refresh');
+            showDeletedModal(guid, name);
+            return;
+        }
+        if (target.querySelector('[data-pgp-restored]')) {
+            htmx.trigger(grid, 'pgp:refresh');
+        }
+    });
+
+    function showDeletedModal(guid, name) {
+        var message =
+            '<p><strong>' + escapeHtml(name) + '</strong> was deleted.</p>' +
+            '<p>You can get it back with <strong>Recover</strong> in the toolbar for about a day, until Rock’s cleanup job removes it.</p>';
+
+        if (!window.bootbox) {
+            if (window.confirm(name + ' was deleted.\n\nUndo?')) { undoDelete(guid); }
+            return;
+        }
+        bootbox.dialog({
+            message: message,
+            buttons: {
+                undo: {
+                    label: '<i class="fa fa-undo"></i> Undo',
+                    className: 'btn-default',
+                    callback: function () { undoDelete(guid); }
+                },
+                ok: {
+                    label: 'OK',
+                    className: 'btn-primary'
+                }
+            }
+        });
+    }
+
+    /* Undo = recover, then bring the image back into view with its details open */
+    function undoDelete(guid) {
+        postForm(restoreUrl, { guid: guid }, '[data-pgp-restored]').then(function () {
+            pendingGuid = guid.toLowerCase(); /* filmstrip re-selects it after the refresh */
+            pendingPages = 0;
+            htmx.trigger(grid, 'pgp:refresh');
+            htmx.ajax('GET', detailUrl + encodeURIComponent(guid) + '&restored=1', { target: '#pgp-detail' });
+        }).catch(function (error) {
+            reportFailure({ target: grid }, error && error.message ? error.message : 'Undo failed.');
+        });
+    }
+
+    /* Details panel: the preview polls while processing. When it turns ready, reload the panel
+       so metadata imported on the server shows, unless the form has unsaved edits. */
+    document.addEventListener('input', function (e) {
+        var form = e.target.closest('.pgp-edit');
+        if (form) { form.dataset.dirty = '1'; }
+    });
+    document.addEventListener('change', function (e) {
+        var form = e.target.closest('.pgp-edit');
+        if (form) { form.dataset.dirty = '1'; }
+    });
+    document.body.addEventListener('htmx:afterSettle', function (e) {
+        var path = e.detail && e.detail.pathInfo ? e.detail.pathInfo.requestPath : '';
+        if (path.indexOf('part=preview') < 0) { return; }
+        var ready = detail.querySelector('[data-pgp-ready]');
+        var panel = detail.querySelector('.pgp-detail-panel[data-guid]');
+        var form = detail.querySelector('.pgp-edit');
+        if (ready && panel && !(form && form.dataset.dirty)) { loadDetail(panel.dataset.guid); }
+    });
+
+    /* Recently deleted: switching lists closes the open panel */
+    document.addEventListener('change', function (e) {
+        if (!e.target.matches('.pgp-deleted-input')) { return; }
+        document.getElementById('pgp-detail').innerHTML = '';
+    });
+
+    /* Image URL builder */
+    var urlModal = document.getElementById('pgp-url-modal');
+    document.body.appendChild(urlModal); /* outside the page form and any transformed ancestor */
+
+    var urlEl = function (id) { return document.getElementById('pgp-url-' + id); };
+    var urlImage = null; /* { guid (original), image (mid-res or small original), name, width, height } */
+    var previewTimer = null;
+    var modeHints = {
+        max: 'Scales to fit inside width × height. Nothing is cut off.',
+        crop: 'Fills width × height exactly, trimming edges that don’t fit.',
+        pad: 'Fits the whole image, then pads it out to the exact size.',
+        stretch: 'Forces the exact width × height. The image will distort.'
+    };
+
+    function positiveInt(value) {
+        var n = parseInt(value, 10);
+        return n > 0 ? n : 0;
+    }
+    function showGroup(el, visible) { el.classList.toggle('pgp-is-hidden', !visible); }
+
+    function outputIsJpg() {
+        var format = urlEl('format').value;
+        if (format) { return format === 'jpg'; }
+        /* Renditions are PNG for PNG/GIF originals, JPEG for everything else */
+        return !/\.(png|gif)$/i.test(urlImage ? urlImage.name : '');
+    }
+
+    function buildImageUrl() {
+        var params = ['guid=' + urlImage.guid];
+        var path = '/GetFile.ashx';
+
+        if (!urlEl('original').checked) {
+            path = '/GetImage.ashx';
+            params = ['guid=' + urlImage.image];
+            var w = positiveInt(urlEl('w').value);
+            var h = positiveInt(urlEl('h').value);
+            var mode = urlEl('mode').value;
+            if (w) { params.push('w=' + w); }
+            if (h) { params.push('h=' + h); }
+            if (w && h) {
+                /* Always send mode with both sizes; without it Rock drops the smaller one */
+                params.push('mode=' + mode);
+                var anchor = urlEl('anchor').value;
+                if ((mode === 'crop' || mode === 'pad') && anchor !== 'middlecenter') { params.push('anchor=' + anchor); }
+                if (mode === 'pad') { params.push('bgcolor=' + urlEl('bg').value.replace('#', '')); }
+            }
+            if ((w || h) && urlEl('upscale').checked) { params.push('scale=both'); }
+            if (urlEl('format').value) { params.push('format=' + urlEl('format').value); }
+            var quality = positiveInt(urlEl('quality').value);
+            if (outputIsJpg() && quality && quality !== 90) { params.push('quality=' + Math.min(quality, 100)); }
+        }
+
+        var url = path + '?' + params.join('&');
+        return urlEl('absolute').checked ? window.location.origin + url : url;
+    }
+
+    function updateUrlBuilder() {
+        if (!urlImage) { return; }
+        var original = urlEl('original').checked;
+        var both = positiveInt(urlEl('w').value) && positiveInt(urlEl('h').value);
+        var mode = urlEl('mode').value;
+
+        showGroup(urlEl('resize'), !original);
+        urlEl('mode').disabled = !both;
+        urlEl('mode-hint').textContent = both ? modeHints[mode] : 'Set both width and height to choose how the image fits.';
+        showGroup(urlEl('anchor-group'), both && (mode === 'crop' || mode === 'pad'));
+        showGroup(urlEl('bg-group'), both && mode === 'pad');
+        showGroup(urlEl('quality-group'), outputIsJpg());
+
+        var url = buildImageUrl();
+        urlEl('output').value = url;
+        urlEl('open-link').href = url;
+        urlEl('copy').textContent = 'Copy';
+
+        clearTimeout(previewTimer);
+        previewTimer = setTimeout(function () {
+            var preview = urlEl('preview');
+            if (preview.getAttribute('src') === url) { return; }
+            urlEl('size').textContent = 'Loading preview…';
+            preview.setAttribute('src', url);
+        }, 350);
+    }
+
+    urlEl('preview').addEventListener('load', function () {
+        urlEl('size').textContent = 'Output: ' + this.naturalWidth + ' × ' + this.naturalHeight + ' px';
+    });
+    urlEl('preview').addEventListener('error', function () {
+        urlEl('size').textContent = 'Preview failed to load.';
+    });
+
+    urlModal.addEventListener('input', updateUrlBuilder);
+    urlModal.addEventListener('change', updateUrlBuilder);
+    urlModal.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); } /* don't submit the page form */
+    });
+    urlModal.addEventListener('click', function (e) {
+        var preset = e.target.closest('.pgp-url-presets [data-mode]');
+        if (preset) {
+            urlEl('original').checked = false;
+            urlEl('w').value = preset.dataset.w;
+            urlEl('h').value = preset.dataset.h;
+            urlEl('mode').value = preset.dataset.mode;
+            updateUrlBuilder();
+            return;
+        }
+        if (e.target.closest('#pgp-url-copy')) {
+            var button = urlEl('copy');
+            navigator.clipboard.writeText(urlEl('output').value).then(function () { button.textContent = 'Copied'; });
+        }
+    });
+
+    function openUrlBuilder(data) {
+        if (!data || !data.guid || !data.image) { return; } /* still processing */
+        urlImage = { guid: data.guid, image: data.image || data.guid, name: data.name || '', width: data.width || '?', height: data.height || '?' };
+        urlEl('name').textContent = urlImage.name;
+        urlEl('dims').textContent = urlImage.width + ' × ' + urlImage.height;
+        updateUrlBuilder();
+        jQuery(urlModal).modal('show');
+    }
+
+    /* Open from the detail panel (button carries the image) or the filmstrip (uses the active thumbnail) */
+    document.addEventListener('click', function (e) {
+        var opener = e.target.closest('.pgp-url-open');
+        if (!opener) { return; }
+        var source = opener.dataset.guid ? opener : document.querySelector('.pgp-thumb.is-active');
+        if (source) { openUrlBuilder(source.dataset); }
+    });
+
+    /* Filmstrip: arrow keys step through thumbnails */
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') { return; }
+        if (document.body.classList.contains('modal-open')) { return; }
+        if (e.target.closest('input, textarea, select, [contenteditable]')) { return; }
+
+        var target = siblingThumb(e.key === 'ArrowRight' ? 'next' : 'prev');
+        if (target) {
+            e.preventDefault();
+            target.click();
+        }
+    });
+})();
+</script>
+
+{%- comment -%} Styling {%- endcomment -%}
+{% stylesheet %}
+/* Toolbar */
+/* Wraps on narrow windows instead of pushing Recover and Upload off screen */
+.pgp-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; }
+.pgp-filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; align-items: center; min-width: 0; }
+.pgp-search-wrap { position: relative; flex: 1 1 200px; min-width: 180px; display: block; }
+.pgp-search { width: 100%; padding-right: 32px; }
+.pgp-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.pgp-search-clear {
+    position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+    width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
+    background: none; font-size: 18px; line-height: 1; cursor: pointer;
+    color: var(--color-interface-medium, #8b8ba7);
+}
+.pgp-search-clear:hover { color: var(--color-interface-strongest, #0a0a0a); background: var(--color-interface-soft, #d9d9e3); }
+.pgp-search:placeholder-shown + .pgp-search-clear { display: none; }
+.pgp-sort { flex: 0 0 140px; }
+.pgp-upload-btn { flex: 0 0 auto; margin: 0; }
+.pgp-file-input { display: none !important; }
+
+/* View toggle */
+.pgp-view { display: inline-flex; flex: 0 0 auto; }
+.pgp-view label, .pgp-toggle { margin: 0; white-space: nowrap; }
+.pgp-toggle { flex: 0 0 auto; }
+.pgp-view input, .pgp-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.pgp-view label:has(input:checked), .pgp-toggle:has(input:checked) {
+    background: var(--color-interface-soft, #e6e6e6);
+    color: var(--color-interface-strongest, #0a0a0a);
+    box-shadow: inset 0 2px 4px rgba(0,0,0,.125);
+}
+
+/* Upload queue */
+.pgp-queue {
+    position: fixed; z-index: 1040; left: 50%; bottom: 16px; transform: translateX(-50%);
+    width: min(560px, calc(100vw - 32px));
+    display: flex; flex-direction: column;
+    border: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 8px;
+    background: var(--color-interface-softest, #fff);
+    color: var(--color-interface-strong, #3d444d);
+    box-shadow: 0 6px 24px rgba(0,0,0,.25);
+}
+.pgp-queue.has-errors { border-color: var(--color-danger-strong, #a94442); }
+.pgp-queue-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; font-size: 13px; }
+.pgp-queue-title { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.pgp-queue-head progress { flex: 1 1 auto; min-width: 60px; }
+.pgp-queue-btn { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.pgp-queue-btn:hover { background: var(--color-interface-soft, #d9d9e3); }
+.pgp-queue-btn:disabled { opacity: .3; cursor: default; background: none; }
+.pgp-queue-toggle i { transition: transform .15s ease; }
+.pgp-queue.is-collapsed .pgp-queue-toggle i { transform: rotate(-90deg); }
+.pgp-queue-list { display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; padding: 0 10px 10px; }
+.pgp-queue.is-collapsed .pgp-queue-list { display: none; }
+.pgp-queue[hidden] { display: none !important; }
+.pgp-queue-item {
+    display: grid; grid-template-columns: minmax(0, 1fr) 160px minmax(140px, 1fr); gap: 8px; align-items: center;
+    padding: 4px 8px; border: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 4px; font-size: 12px;
+}
+.pgp-queue-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgp-queue-item progress { width: 100%; }
+.pgp-queue-item.is-done .pgp-queue-state { color: var(--color-success-strong, #3c763d); }
+.pgp-queue-item.is-error { border-color: var(--color-danger-strong, #a94442); }
+.pgp-queue-item.is-error .pgp-queue-state { color: var(--color-danger-strong, #a94442); white-space: normal; }
+.pgp-queue-state { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgp-queue-item.is-warning { border-color: var(--color-warning-strong, #e58600); }
+.pgp-queue-item.is-warning .pgp-queue-state { color: var(--color-warning-strong, #e58600); white-space: normal; }
+
+/* Keywords typed in the details panel are saved lowercase */
+.pgp-newkeywords { text-transform: lowercase; }
+
+/* Layout */
+.pgp-body { display: flex; gap: 16px; align-items: flex-start; min-height: 200px; border-radius: 8px; }
+.pgp-body.is-dragging {
+    outline: 2px dashed var(--color-interface-medium, #8b8ba7); outline-offset: 6px;
+    background: var(--color-interface-softer, #f8f8fc);
+}
+.pgp-grid {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+}
+.pgp-detail:empty { display: none; }
+/* Fixed to the window (top/right set by positionDetail); the grid leaves room for it */
+.pgp-detail {
+    position: fixed; z-index: 1030; top: 96px; right: 16px; bottom: 16px; width: 380px;
+    overflow-y: auto; overscroll-behavior: contain;
+    border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.25);
+}
+.pgp-detail .pgp-detail-panel { min-height: 100%; }
+.pgp-body:has(.pgp-detail:not(:empty)) .pgp-grid { margin-right: 396px; }
+@media (max-width: 767px) {
+    .pgp-detail { left: 8px; right: 8px !important; width: auto; }
+    .pgp-body:has(.pgp-detail:not(:empty)) .pgp-grid { margin-right: 0; }
+}
+.pgp-edit .chosen-container { margin-bottom: 6px; }
+
+/* Build URL button on grid cards and filmstrip thumbnails (sibling of the tile button) */
+.pgp-card-wrap { position: relative; display: flex; }
+.pgp-card-wrap > .pgp-card { flex: 1 1 auto; width: 100%; }
+/* Multi-select: check circle top left (on hover, always while selecting) */
+.pgp-select {
+    position: absolute; top: 6px; left: 6px; z-index: 2;
+    width: 24px; height: 24px; padding: 0; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: transparent; cursor: pointer;
+    background: rgba(0,0,0,.35); border: 2px solid rgba(255,255,255,.9);
+    box-shadow: 0 1px 3px rgba(0,0,0,.35);
+    opacity: 0; transition: opacity .15s ease;
+}
+.pgp-card-wrap:hover .pgp-select, .pgp.is-selecting .pgp-select, .pgp-select:focus-visible { opacity: 1; }
+@media (hover: none) { .pgp-select { opacity: 1; } }
+.pgp-select:hover { color: rgba(255,255,255,.7); }
+.pgp-card-wrap.is-selected .pgp-select { color: #fff; background: var(--color-primary, #ee7725); border-color: var(--color-primary, #ee7725); }
+.pgp-card-wrap.is-selected > .pgp-card { outline: 3px solid var(--color-primary, #ee7725); outline-offset: -1px; }
+.pgp.is-selecting .pgp-card { cursor: copy; }
+/* Batch panel */
+.pgp-batch-thumbs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 12px; }
+.pgp-batch-thumbs img, .pgp-batch-thumb-pending, .pgp-batch-more {
+    width: 48px; height: 48px; border-radius: 4px; object-fit: cover;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
+    background: var(--color-interface-softer, #f3f3f6);
+}
+.pgp-batch-hint { display: block; margin-top: 6px; opacity: .7; }
+.pgp-batch-mode .btn { white-space: nowrap; }
+.pgp-batch-public .btn-group { display: flex; margin-top: 4px; }
+.pgp-batch-all { margin-left: auto; padding: 0 4px; }
+.pgp-tile-url {
+    position: absolute; top: 6px; right: 6px; z-index: 1;
+    width: 28px; height: 28px; padding: 0; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; cursor: pointer;
+    color: var(--color-interface-strong, #3d444d);
+    background: color-mix(in srgb, var(--color-interface-softest, #fdfdfd) 85%, transparent);
+    border: 1px solid var(--color-interface-soft, #d9d9e3);
+    box-shadow: 0 1px 3px rgba(0,0,0,.25);
+    opacity: 0; transition: opacity .15s ease;
+}
+.pgp-thumb-wrap .pgp-tile-url { top: 4px; right: 4px; width: 24px; height: 24px; font-size: 11px; }
+.pgp-card-wrap:hover .pgp-tile-url, .pgp-thumb-wrap:hover .pgp-tile-url, .pgp-tile-url:focus-visible { opacity: 1; }
+@media (hover: none) { .pgp-tile-url { opacity: 1; } }
+
+/* Grid cards */
+.pgp-card {
+    position: relative;
+    display: flex; flex-direction: column;
+    padding: 0; border: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 6px;
+    background: var(--color-interface-softest, #fff);
+    color: var(--color-interface-strong, #3d444d);
+    overflow: hidden; text-align: left; cursor: pointer;
+}
+.pgp-card:hover, .pgp-card:focus-visible { border-color: var(--color-interface-medium, #8b8ba7); outline: none; }
+.pgp-card img {
+    display: block; width: 100%; height: auto;
+    aspect-ratio: 4 / 3; object-fit: cover; background: var(--color-interface-soft, #d9d9e3);
+}
+.pgp-card-name {
+    padding: 6px 8px; font-size: 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pgp-card-deleted {
+    padding: 0 8px 6px; font-size: 11px;
+    color: var(--color-danger-strong, #d70015);
+}
+.pgp-more { grid-column: 1 / -1; height: 1px; }
+.pgp-scope { width: auto; flex: 0 0 auto; }
+.pgp-count { align-self: center; white-space: nowrap; font-size: 13px; color: var(--color-interface-medium, #8b8ba7); }
+.pgp-empty { grid-column: 1 / -1; color: var(--color-interface-medium, #8b8ba7); }
+
+/* Rating: badge on thumbnails (over the photo, so fixed light-on-dark colors) */
+.pgp-card-media { position: relative; display: block; }
+.pgp-rating {
+    position: absolute; left: 6px; bottom: 6px;
+    display: inline-flex; gap: 1px; padding: 1px 6px; border-radius: 10px;
+    font-size: 12px; line-height: 16px; color: rgba(255,255,255,.9);
+    background: rgba(0,0,0,.55); pointer-events: none;
+}
+.pgp-rating i { font-style: normal; color: rgba(255,255,255,.35); }
+.pgp-rating i.is-on { color: #f5b301; }
+.pgp-thumb .pgp-rating { left: 4px; bottom: 4px; padding: 0 4px; font-size: 10px; line-height: 14px; }
+
+/* Rating: clickable stars (filmstrip stage, toolbar filter) */
+.pgp-rate-btn {
+    padding: 0 2px; border: 0; background: none; cursor: pointer;
+    font-size: 16px; line-height: 1;
+    color: var(--color-interface-soft, #d9d9e3);
+}
+.pgp-rate-btn:hover { color: var(--color-interface-medium, #8b8ba7); }
+.pgp-rate-btn.is-on { color: #f5b301; }
+.pgp-rate-btn.is-none.is-on { color: var(--color-interface-strong, #3d444d); }
+
+/* Rating: toolbar filter */
+.pgp-rating-filter {
+    display: inline-flex; align-items: center; gap: 1px; flex: 0 0 auto;
+    height: 34px; padding: 0 6px 0 2px; border-radius: 4px;
+    border: 1px solid var(--color-interface-soft, #d9d9e3);
+    background: var(--color-interface-softest, #fff);
+}
+.pgp-rating-filter.is-active { border-color: #f5b301; }
+.pgp-rating-op {
+    height: 28px; padding: 0 2px; border: 0; background: transparent; box-shadow: none;
+    color: var(--color-interface-strong, #3d444d); font-size: 14px; cursor: pointer;
+}
+
+/* Rating: details panel */
+.pgp-rating-field .control-label { display: block; }
+.pgp-rating-input { display: inline-flex; align-items: center; gap: 2px; }
+.pgp-rate-opt { position: relative; margin: 0; font-size: 22px; line-height: 1; font-weight: normal; cursor: pointer; color: var(--color-interface-soft, #d9d9e3); }
+.pgp-rate-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.pgp-rate-opt:hover { color: var(--color-interface-medium, #8b8ba7); }
+.pgp-rating-input:has(input[value="0"]:checked) .pgp-rate-opt.is-none { color: var(--color-interface-strong, #3d444d); }
+.pgp-rating-input:has(input[value="1"]:checked) .pgp-rate-opt:nth-child(-n+2):not(.is-none),
+.pgp-rating-input:has(input[value="2"]:checked) .pgp-rate-opt:nth-child(-n+3):not(.is-none),
+.pgp-rating-input:has(input[value="3"]:checked) .pgp-rate-opt:nth-child(-n+4):not(.is-none),
+.pgp-rating-input:has(input[value="4"]:checked) .pgp-rate-opt:nth-child(-n+5):not(.is-none),
+.pgp-rating-input:has(input[value="5"]:checked) .pgp-rate-opt:nth-child(-n+6):not(.is-none) { color: #f5b301; }
+.pgp-rate-opt:has(input:focus-visible) { outline: 2px solid var(--color-interface-medium, #8b8ba7); outline-offset: 2px; border-radius: 3px; }
+
+/* Resolution dots */
+/* Grid: top right (the select circle is top left); filmstrip thumbs: top left (below) */
+.pgp-res {
+    position: absolute; top: 8px; right: 8px;
+    width: 10px; height: 10px; border-radius: 50%;
+    box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 1px 3px rgba(0,0,0,.4);
+}
+.pgp-res.is-low { background: #d32f2f; }
+.pgp-res.is-mid { background: #f9a825; }
+.pgp-res.is-high { background: #2e7d32; }
+
+/* Filmstrip (Rock interface tokens swap automatically for light/dark/system) */
+.pgp-film { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pgp-stage {
+    position: relative; height: 65vh;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--color-interface-softer, #f8f8fc);
+    border: 1px solid var(--color-interface-soft, #d9d9e3);
+    border-radius: 6px; overflow: hidden;
+}
+.pgp-stage img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.pgp-stage-caption {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 6px 10px; font-size: 12px;
+    color: var(--color-interface-strong, #3d444d);
+    background: color-mix(in srgb, var(--color-interface-softest, #fdfdfd) 85%, transparent);
+    border-top: 1px solid var(--color-interface-soft, #d9d9e3);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.pgp-stage-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgp-stage-rating { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.pgp-stage-rating .pgp-rate-btn { font-size: 20px; }
+.pgp-stage-nav {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 44px; height: 44px; padding: 0; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; cursor: pointer;
+    color: var(--color-interface-strong, #3d444d);
+    background: color-mix(in srgb, var(--color-interface-softest, #fdfdfd) 80%, transparent);
+    border: 1px solid var(--color-interface-soft, #d9d9e3);
+    box-shadow: 0 1px 4px rgba(0,0,0,.2);
+    opacity: .75; transition: opacity .15s ease;
+}
+.pgp-stage-tools { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; }
+/* Linked event: pill in the stage's top-left corner, long names cut with an ellipsis; click filters */
+.pgp-event-pill {
+    position: absolute; top: 12px; left: 12px;
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(320px, 40%);
+    padding: 5px 12px; border: 0; border-radius: 16px; font-size: 13px; font-weight: 600;
+    color: #fff; background: rgba(0,0,0,.6); box-shadow: 0 1px 4px rgba(0,0,0,.25);
+    cursor: pointer;
+}
+.pgp-event-pill:hover { background: rgba(0,0,0,.8); text-decoration: underline; }
+/* Toolbar chip for the active event filter */
+.pgp-event-chip {
+    display: none; align-items: center; gap: 6px; max-width: 320px;
+    padding: 4px 6px 4px 10px; border-radius: 16px; font-size: 13px; font-weight: 600;
+    color: var(--color-interface-softest, #fff); background: var(--color-primary, #ee7725);
+}
+.pgp-event-chip.is-on { display: inline-flex; }
+.pgp-event-chip-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgp-event-chip-clear { border: 0; background: none; color: inherit; font-size: 16px; line-height: 1; padding: 0 4px; cursor: pointer; }
+.pgp-event-pill.is-empty { display: none; }
+.pgp-event-pill-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgp-event-pill-more { flex: 0 0 auto; font-weight: 400; opacity: .8; }
+.pgp-event-pill-more:empty { display: none; }
+/* Grid: calendar icon when a photo is linked to an event (names in the tooltip) */
+.pgp-event-icon {
+    position: absolute; right: 6px; bottom: 6px;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 18px; border-radius: 10px; font-size: 11px;
+    color: #fff; background: rgba(0,0,0,.55);
+}
+.pgp-stage-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 12px; border-radius: 16px; font-size: 13px; cursor: pointer;
+    color: var(--color-interface-strong, #3d444d);
+    background: color-mix(in srgb, var(--color-interface-softest, #fdfdfd) 80%, transparent);
+    border: 1px solid var(--color-interface-soft, #d9d9e3);
+    box-shadow: 0 1px 4px rgba(0,0,0,.2);
+}
+.pgp-details-toggle.is-active {
+    color: var(--color-interface-softest, #fdfdfd);
+    background: var(--color-interface-strong, #3d444d);
+    border-color: var(--color-interface-strong, #3d444d);
+}
+.pgp-stage-nav.is-prev { left: 12px; }
+.pgp-stage-nav.is-next { right: 12px; }
+.pgp-stage:hover .pgp-stage-nav, .pgp-stage-nav:focus-visible { opacity: 1; }
+.pgp-stage-nav:disabled { opacity: 0 !important; pointer-events: none; }
+.pgp-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+.pgp-thumb-wrap { position: relative; flex: 0 0 120px; }
+.pgp-thumb {
+    position: relative; display: block; width: 100%;
+    padding: 0; border: 2px solid transparent; border-radius: 4px;
+    overflow: hidden; background: none; cursor: pointer;
+}
+.pgp-thumb img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--color-interface-soft, #d9d9e3); }
+.pgp-thumb:hover { border-color: var(--color-interface-medium, #8b8ba7); }
+.pgp-thumb.is-active { border-color: var(--color-interface-strongest, #0a0a0a); }
+.pgp-thumb .pgp-res { top: 5px; left: 5px; right: auto; width: 8px; height: 8px; }
+/* A failed tile's Retry button takes the top right corner */
+.pgp-card-wrap.is-pending .pgp-res { display: none; }
+.pgp-strip .pgp-more { flex: 0 0 1px; height: auto; }
+
+/* Detail panel */
+.pgp-detail-panel {
+    border: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 6px;
+    background: var(--color-interface-softest, #fff);
+    color: var(--color-interface-strong, #3d444d);
+    padding: 12px;
+}
+.pgp-detail-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.pgp-detail-name { flex: 1 1 auto; word-break: break-all; color: var(--color-interface-strongest, #0a0a0a); }
+.pgp-close { border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.pgp-detail-download { flex: 0 0 auto; padding: 3px 10px; }
+/* Details rollup */
+.pgp-meta-wrap { margin: 8px 0 12px; font-size: 13px; }
+.pgp-meta-wrap > summary { cursor: pointer; width: max-content; opacity: .8; list-style: none; }
+.pgp-meta-wrap > summary::-webkit-details-marker { display: none; }
+.pgp-meta-wrap > summary::before { content: '▸'; display: inline-block; width: 1em; transition: transform .15s ease; }
+.pgp-meta-wrap[open] > summary::before { transform: rotate(90deg); }
+.pgp-meta-wrap > summary:hover { opacity: 1; text-decoration: underline; }
+.pgp-meta-wrap .pgp-meta { margin: 8px 0 0; }
+.pgp-detail-img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.pgp-meta {
+    display: grid; grid-template-columns: max-content 1fr;
+    gap: 4px 12px; margin: 12px 0; font-size: 13px; align-items: baseline;
+}
+.pgp-meta dt, .pgp-meta dd { margin: 0; line-height: 1.45; }
+.pgp-meta dt { font-weight: 600; }
+.pgp-copy-label { display: block; font-size: 12px; font-weight: 600; margin-top: 8px; }
+.pgp-copy-row { display: flex; align-items: center; gap: 6px; }
+.pgp-copy-row code { flex: 1 1 auto; font-size: 11px; word-break: break-all; }
+.pgp-copy-hint { font-weight: 400; opacity: .7; }
+.pgp-downloads ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; }
+.pgp-downloads li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 3px 0; border-bottom: 1px solid var(--color-interface-soft, #d9d9e3); }
+.pgp-downloads li span:nth-child(2) { opacity: .8; text-align: right; }
+.pgp-downloads li span:nth-child(3) { grid-column: 1 / -1; opacity: .6; font-size: 11px; }
+
+/* Edit form */
+.pgp-edit { display: block; margin-top: 4px; }
+.pgp-edit .form-group { margin-bottom: 10px; }
+.pgp-keywords { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 6px; }
+.pgp-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 12px;
+    font-size: 12px; font-weight: normal; cursor: pointer;
+}
+.pgp-chip input { margin: 0; }
+#pgp-status:empty { display: none; }
+.pgp-saved {
+    color: var(--color-success-strong, #3c763d); font-size: 13px; margin-bottom: 8px;
+    animation: pgp-fade 3s ease forwards;
+}
+@keyframes pgp-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Save button states */
+.pgp-save .pgp-save-busy { display: none; }
+.pgp-save.is-busy .pgp-save-label { display: none; }
+.pgp-save.is-busy .pgp-save-busy { display: inline; }
+
+/* URL builder modal */
+.pgp-is-hidden { display: none !important; }
+.pgp-url-meta { margin-top: 2px; font-size: 12px; color: var(--color-interface-medium, #8b8ba7); word-break: break-all; }
+.pgp-url-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.pgp-url-color { display: block; width: 48px; height: 30px; padding: 2px; border: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 4px; cursor: pointer; }
+.pgp-url-preview {
+    display: flex; align-items: center; justify-content: center;
+    height: 260px; margin-top: 12px; overflow: hidden; border-radius: 4px;
+    border: 1px solid var(--color-interface-soft, #d9d9e3);
+    background-color: var(--color-interface-softer, #f8f8fc);
+    background-image: conic-gradient(var(--color-interface-soft, #d9d9e3) 25%, transparent 0 50%, var(--color-interface-soft, #d9d9e3) 0 75%, transparent 0);
+    background-size: 16px 16px;
+}
+.pgp-url-preview img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.pgp-url-size { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--color-interface-medium, #8b8ba7); }
+
+/* Delete */
+.pgp-detail-foot {
+    display: flex; justify-content: flex-end;
+    margin-top: 12px; padding-top: 12px;
+    border-top: 1px solid var(--color-interface-soft, #d9d9e3);
+}
+.pgp-delete { color: var(--color-danger-strong, #d70015); }
+.pgp-deleted-note { margin: 12px 0 0; font-size: 13px; }
+.pgp-delete .pgp-delete-busy { display: none; }
+.pgp-delete.is-busy .pgp-delete-label { display: none; }
+.pgp-delete.is-busy .pgp-delete-busy { display: inline; }
+/* Photo Gallery Pro: photos still processing (or failed) */
+.pgp-pending {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    width: 100%; aspect-ratio: 4 / 3; padding: 8px; text-align: center; font-size: 12px;
+    color: var(--color-interface-medium, #8b8ba7);
+    background: var(--color-interface-softer, #f8f8fc);
+}
+.pgp-pending small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.pgp-pending.is-failed { color: var(--color-danger-strong, #d70015); }
+.pgp-thumb .pgp-pending { font-size: 16px; }
+.pgp-retry { opacity: 1; color: var(--color-danger-strong, #d70015); }
+.pgp-tile-delete { opacity: 1; right: 40px; color: var(--color-danger-strong, #d70015); }
+.pgp-thumb-wrap .pgp-tile-delete { right: 32px; }
+.pgp-stage-pending { display: none; font-size: 14px; color: var(--color-interface-medium, #8b8ba7); }
+.pgp-stage.is-pending .pgp-stage-pending { display: block; }
+.pgp-stage.is-pending img { display: none; }
+.pgp-detail-pending {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    min-height: 180px; padding: 12px; border-radius: 4px; text-align: center; font-size: 13px;
+    color: var(--color-interface-medium, #8b8ba7);
+    background: var(--color-interface-softer, #f8f8fc);
+}
+.pgp-detail-pending.is-failed { color: var(--color-danger-strong, #d70015); }
+.pgp-detail-pending small { font-size: 12px; word-break: break-word; }
+.pgp-detail-preview { display: block; }
+.pgp-meta small { color: var(--color-interface-medium, #8b8ba7); }
+.pgp-detail-foot { gap: 8px; }
+{% endstylesheet %}

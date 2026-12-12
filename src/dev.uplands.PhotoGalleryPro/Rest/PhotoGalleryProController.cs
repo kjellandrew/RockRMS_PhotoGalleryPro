@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Web.Http;
@@ -37,13 +38,14 @@ namespace dev.uplands.PhotoGalleryPro.Rest
         /// <summary>
         /// Reports whether the plugin is loaded, whether this server can process photos
         /// (versions, 64-bit, memory, an ImageSharp resize-and-encode test) and whether
-        /// the Rock objects the migrations create are in place.
+        /// the Rock objects the migrations create are in place. With <paramref name="pageId"/>,
+        /// also reports that page's Guid, site and layout (to place the gallery page under it).
         /// </summary>
         [HttpGet]
         [Authenticate]
         [System.Web.Http.Route( "Status" )]
         [Rock.SystemGuid.RestActionGuid( SystemGuid.StatusRestAction )]
-        public IHttpActionResult Status()
+        public IHttpActionResult Status( [FromUri] int? pageId = null )
         {
             var person = GetPerson();
             if ( person == null )
@@ -79,11 +81,11 @@ namespace dev.uplands.PhotoGalleryPro.Rest
             object setup;
             try
             {
-                setup = GetSetup( person, assembly.Name );
+                setup = GetSetup( person, assembly.Name, pageId );
             }
             catch ( Exception ex )
             {
-                setup = "FAILED: " + ex.GetType().Name + ": " + ex.Message;
+                setup = "FAILED: " + ex.ToString();
             }
 
             object processing;
@@ -261,6 +263,154 @@ namespace dev.uplands.PhotoGalleryPro.Rest
         /// Editors of the Photo Gallery Pro File Type may use these endpoints.
         /// Rock administrators always may (and are the only ones before the File Type exists).
         /// </summary>
+        /// <summary>
+        /// Download sizes, smallest first. Medium and Large are offered only when the original is
+        /// larger than they are; Thumb needs a processed thumbnail, Large the mid-res file.
+        /// </summary>
+        private const int MediumLongEdge = 1920;
+
+        /// <summary>
+        /// Logs a download of a photo (Rock interaction in the "Photo Gallery Pro Downloads"
+        /// channel: component = the photo, operation Download, the person, size and pixel size),
+        /// then redirects to Rock's own handler for that size: GetFile.ashx as an attachment for
+        /// Thumb, Large and Original, GetImage.ashx (1920 px long edge) for Medium.
+        /// Allowed for whoever may view the Photo Download page, and for gallery editors.
+        /// </summary>
+        [HttpGet]
+        [Authenticate]
+        [System.Web.Http.Route( "Download" )]
+        [Rock.SystemGuid.RestActionGuid( SystemGuid.DownloadRestAction )]
+        public HttpResponseMessage Download( [FromUri] string guid, [FromUri] string size = "original" )
+        {
+            var person = GetPerson();
+            if ( person == null )
+            {
+                return new HttpResponseMessage( HttpStatusCode.Unauthorized );
+            }
+
+            if ( !CanDownload( person ) )
+            {
+                return new HttpResponseMessage( HttpStatusCode.Forbidden );
+            }
+
+            var photoGuid = guid.AsGuidOrNull();
+            var proType = BinaryFileTypeCache.Get( new Guid( SystemGuid.ProFileType ) );
+            var resizedType = BinaryFileTypeCache.Get( new Guid( SystemGuid.ResizedFileType ) );
+            var channel = InteractionChannelCache.Get( new Guid( SystemGuid.DownloadInteractionChannel ) );
+            if ( photoGuid == null || proType == null || resizedType == null || channel == null )
+            {
+                return new HttpResponseMessage( HttpStatusCode.BadRequest );
+            }
+
+            size = ( size ?? string.Empty ).Trim().ToLowerInvariant();
+
+            using ( var rockContext = new RockContext() )
+            {
+                var service = new BinaryFileService( rockContext );
+                var original = service.Queryable().AsNoTracking()
+                    .FirstOrDefault( f => f.Guid == photoGuid.Value && f.BinaryFileTypeId == proType.Id && !f.IsTemporary );
+                if ( original == null )
+                {
+                    return new HttpResponseMessage( HttpStatusCode.NotFound );
+                }
+
+                original.LoadAttributes( rockContext );
+                var thumbGuid = original.GetAttributeValue( AttributeKey.Thumbnail ).AsGuidOrNull();
+                var midGuid = original.GetAttributeValue( AttributeKey.MidRes ).AsGuidOrNull();
+                var renditions = service.Queryable().AsNoTracking()
+                    .Where( f => f.BinaryFileTypeId == resizedType.Id && ( f.Guid == thumbGuid || f.Guid == midGuid ) )
+                    .Select( f => new { f.Guid, f.Width, f.Height } )
+                    .ToList();
+                var thumb = renditions.FirstOrDefault( r => r.Guid == thumbGuid );
+                var mid = renditions.FirstOrDefault( r => r.Guid == midGuid );
+
+                int width = original.Width ?? 0;
+                int height = original.Height ?? 0;
+                int longEdge = Math.Max( width, height );
+
+                string label;
+                string url;
+                switch ( size )
+                {
+                    case "thumb":
+                        if ( thumb == null )
+                        {
+                            return new HttpResponseMessage( HttpStatusCode.NotFound );
+                        }
+
+                        label = "Thumb";
+                        width = thumb.Width ?? 0;
+                        height = thumb.Height ?? 0;
+                        url = "/GetFile.ashx?guid=" + thumb.Guid + "&attachment=true";
+                        break;
+
+                    case "medium":
+                        if ( longEdge <= MediumLongEdge )
+                        {
+                            return new HttpResponseMessage( HttpStatusCode.NotFound );
+                        }
+
+                        label = "Medium";
+                        width = ( int ) Math.Round( width * ( double ) MediumLongEdge / longEdge );
+                        height = ( int ) Math.Round( height * ( double ) MediumLongEdge / longEdge );
+                        // From the mid-res when there is one, so GetImage never resizes a large original
+                        url = "/GetImage.ashx?guid=" + ( mid != null ? mid.Guid : original.Guid )
+                            + "&w=" + MediumLongEdge + "&h=" + MediumLongEdge + "&mode=max";
+                        break;
+
+                    case "large":
+                        if ( mid == null )
+                        {
+                            return new HttpResponseMessage( HttpStatusCode.NotFound );
+                        }
+
+                        label = "Large";
+                        width = mid.Width ?? 0;
+                        height = mid.Height ?? 0;
+                        url = "/GetFile.ashx?guid=" + mid.Guid + "&attachment=true";
+                        break;
+
+                    case "original":
+                        label = "Original";
+                        url = "/GetFile.ashx?guid=" + original.Guid + "&attachment=true";
+                        break;
+
+                    default:
+                        return new HttpResponseMessage( HttpStatusCode.BadRequest );
+                }
+
+                // Rock's interaction queue writes it in the background, with the browser, IP and session
+                new Rock.Transactions.InteractionTransaction( new Rock.Transactions.InteractionTransactionInfo
+                {
+                    InteractionChannelId = channel.Id,
+                    ComponentEntityId = original.Id,
+                    ComponentName = original.FileName,
+                    InteractionOperation = "Download",
+                    InteractionSummary = label + " · " + width + " × " + height,
+                    InteractionData = size,
+                    PersonAliasId = person.PrimaryAliasId,
+                    LogCrawlers = true
+                } ).Enqueue();
+
+                var response = new HttpResponseMessage( HttpStatusCode.Redirect );
+                response.Headers.Location = new Uri( url, UriKind.Relative );
+                // Every click must reach this action to be logged
+                response.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoStore = true, NoCache = true };
+                return response;
+            }
+        }
+
+        private static bool CanDownload( Person person )
+        {
+            if ( CanUse( person ) )
+            {
+                return true;
+            }
+
+            var page = PageCache.Get( new Guid( SystemGuid.DownloadPage ) );
+            return page != null && page.IsAuthorized( Rock.Security.Authorization.VIEW, person );
+        }
+
         private static bool CanUse( Person person )
         {
             var proFileType = BinaryFileTypeCache.Get( new Guid( SystemGuid.ProFileType ) );
@@ -274,35 +424,36 @@ namespace dev.uplands.PhotoGalleryPro.Rest
 
         #region Setup report
 
-        private static object GetSetup( Person person, string assemblyName )
+        private static object GetSetup( Person person, string assemblyName, int? pageId )
         {
             using ( var rockContext = new RockContext() )
             {
-                var lastMigration = rockContext.Database
-                    .SqlQuery<int?>( "SELECT MAX([MigrationNumber]) FROM [PluginMigration] WHERE [PluginAssemblyName] = @p0", assemblyName )
-                    .FirstOrDefault();
-
                 var keywordsType = DefinedTypeCache.Get( new Guid( SystemGuid.KeywordsDefinedType ) );
 
-                var pluginMigrations = rockContext.Database
-                    .SqlQuery<PluginMigrationRow>( @"
+                return new
+                {
+                    LastMigration = Safe( () => rockContext.Database
+                        .SqlQuery<int?>( "SELECT MAX([MigrationNumber]) FROM [PluginMigration] WHERE [PluginAssemblyName] = @p0", assemblyName )
+                        .FirstOrDefault() ),
+                    PluginMigrations = Safe( () => rockContext.Database
+                        .SqlQuery<PluginMigrationRow>( @"
 SELECT [PluginAssemblyName], [MigrationNumber], [MigrationName]
 FROM [PluginMigration]
 WHERE [PluginAssemblyName] LIKE 'dev.uplands%'
 ORDER BY [PluginAssemblyName], [MigrationNumber]" )
-                    .ToList();
-
-                return new
-                {
-                    LastMigration = lastMigration,
-                    PluginMigrations = pluginMigrations,
-                    MigrationErrors = GetMigrationErrors( rockContext ),
-                    KeywordsDefinedType = keywordsType == null
+                        .ToList() ),
+                    MigrationErrors = Safe( () => GetMigrationErrors( rockContext ) ),
+                    KeywordsDefinedType = Safe( () => keywordsType == null
                         ? null
-                        : new { keywordsType.Id, keywordsType.Name, Values = keywordsType.DefinedValues.Count },
-                    AzureProvider = GetAzureProvider(),
-                    ProFileType = GetFileType( rockContext, SystemGuid.ProFileType, person ),
-                    ResizedFileType = GetFileType( rockContext, SystemGuid.ResizedFileType, person )
+                        : new { keywordsType.Id, keywordsType.Name, Values = keywordsType.DefinedValues.Count } ),
+                    AzureProvider = Safe( GetAzureProvider ),
+                    ProFileType = Safe( () => GetFileType( rockContext, SystemGuid.ProFileType, person ) ),
+                    ResizedFileType = Safe( () => GetFileType( rockContext, SystemGuid.ResizedFileType, person ) ),
+                    LavaApplication = Safe( () => GetLavaApplication( rockContext ) ),
+                    Page = pageId.HasValue ? Safe( () => GetPage( rockContext, pageId.Value ) ) : null,
+                    GalleryPages = Safe( () => GetGalleryPages( rockContext ) ),
+                    Roles = Safe( () => GetRoles( rockContext ) ),
+                    ProFileTypeAuth = Safe( () => GetProFileTypeAuth( rockContext ) )
                 };
             }
         }
@@ -374,6 +525,164 @@ ORDER BY t.[RootId] DESC, t.[Depth]" )
                 HasAccountKey = !string.IsNullOrWhiteSpace( provider.GetAttributeValue( "AccountKey" ) ),
                 HasCustomDomain = !string.IsNullOrWhiteSpace( provider.GetAttributeValue( "CustomDomain" ) )
             };
+        }
+
+        /// <summary>
+        /// Runs one part of the report; a failure shows as text with where it happened,
+        /// instead of failing the whole Setup section.
+        /// </summary>
+        private static object Safe( Func<object> part )
+        {
+            try
+            {
+                return part();
+            }
+            catch ( Exception ex )
+            {
+                return "FAILED: " + ex.ToString();
+            }
+        }
+
+        private static object GetLavaApplication( RockContext rockContext )
+        {
+            var app = rockContext.Database.SqlQuery<LavaAppRow>( @"
+SELECT [Id], [Name], [Slug], [IsActive], [ConfigurationRiggingJson]
+FROM [LavaApplication]
+WHERE [Guid] = @p0", new Guid( SystemGuid.LavaApplication ) ).FirstOrDefault();
+
+            if ( app == null )
+            {
+                return null;
+            }
+
+            var endpoints = rockContext.Database.SqlQuery<LavaEndpointRow>( @"
+SELECT [Slug], [HttpMethod], [SecurityMode], [EnabledLavaCommands], [CodeTemplate], [AdditionalSettingsJson]
+FROM [LavaEndpoint]
+WHERE [LavaApplicationId] = @p0
+ORDER BY [Id]", app.Id ).ToList();
+
+            var auth = rockContext.Database.SqlQuery<string>( @"
+SELECT a.[Action] + ' ' + a.[AllowOrDeny] + ' ' + ISNULL(g.[Name], 'special role ' + CAST(a.[SpecialRole] AS varchar(10)))
+FROM [Auth] a
+LEFT JOIN [Group] g ON g.[Id] = a.[GroupId]
+WHERE a.[EntityTypeId] = (SELECT [Id] FROM [EntityType] WHERE [Name] = 'Rock.Model.LavaApplication')
+  AND a.[EntityId] = @p0
+ORDER BY a.[Action], a.[Order]", app.Id ).ToList();
+
+            return new { app.Id, app.Name, app.Slug, app.IsActive, app.ConfigurationRiggingJson, Endpoints = endpoints, Auth = auth };
+        }
+
+        private static object GetPage( RockContext rockContext, int pageId )
+        {
+            var page = rockContext.Database.SqlQuery<PageRow>( @"
+SELECT p.[Id], p.[Guid], p.[InternalName], p.[LayoutId], l.[Guid] AS [LayoutGuid], l.[Name] AS [LayoutName],
+       l.[FileName] AS [LayoutFile], s.[Id] AS [SiteId], s.[Name] AS [SiteName], s.[Theme] AS [SiteTheme]
+FROM [Page] p
+INNER JOIN [Layout] l ON l.[Id] = p.[LayoutId]
+INNER JOIN [Site] s ON s.[Id] = l.[SiteId]
+WHERE p.[Id] = @p0", pageId ).FirstOrDefault();
+
+            if ( page == null )
+            {
+                return "Page " + pageId + " not found";
+            }
+
+            var children = rockContext.Database.SqlQuery<string>( @"
+SELECT CAST([Id] AS varchar(10)) + ' ' + [InternalName]
+FROM [Page]
+WHERE [ParentPageId] = @p0
+ORDER BY [Order], [Id]", pageId ).ToList();
+
+            var parents = rockContext.Database.SqlQuery<string>( @"
+WITH [Chain] AS (
+    SELECT p.[ParentPageId], 1 AS [Depth] FROM [Page] p WHERE p.[Id] = @p0
+    UNION ALL
+    SELECT pp.[ParentPageId], c.[Depth] + 1
+    FROM [Chain] c INNER JOIN [Page] pp ON pp.[Id] = c.[ParentPageId]
+    WHERE c.[Depth] < 6
+)
+SELECT CAST(pg.[Id] AS varchar(10)) + ' ' + CAST(pg.[Guid] AS varchar(36)) + ' ' + pg.[InternalName]
+FROM [Chain] c INNER JOIN [Page] pg ON pg.[Id] = c.[ParentPageId]
+ORDER BY c.[Depth]", pageId ).ToList();
+
+            var blocks = rockContext.Database.SqlQuery<string>( @"
+SELECT CAST(b.[Id] AS varchar(10)) + ' ' + b.[Zone] + ': ' + b.[Name] + ' (' + bt.[Name] + ')'
+FROM [Block] b INNER JOIN [BlockType] bt ON bt.[Id] = b.[BlockTypeId]
+WHERE b.[PageId] = @p0
+ORDER BY b.[Zone], b.[Order]", pageId ).ToList();
+
+            return new { Page = page, Parents = parents, Blocks = blocks, Children = children };
+        }
+
+        /// <summary>Pages whose name mentions a photo gallery, with their parent (to place the Pro page).</summary>
+        private static object GetGalleryPages( RockContext rockContext )
+        {
+            return rockContext.Database.SqlQuery<string>( @"
+SELECT CAST(p.[Id] AS varchar(10)) + ' ' + CAST(p.[Guid] AS varchar(36)) + ' ' + p.[InternalName]
+     + ' | parent ' + ISNULL(CAST(pp.[Id] AS varchar(10)) + ' ' + CAST(pp.[Guid] AS varchar(36)) + ' ' + pp.[InternalName], '-')
+FROM [Page] p
+LEFT JOIN [Page] pp ON pp.[Id] = p.[ParentPageId]
+WHERE p.[InternalName] LIKE '%Gallery%' OR p.[InternalName] LIKE '%Theme Image%'
+ORDER BY p.[Id]" ).ToList();
+        }
+
+        /// <summary>Groups the migrations grant access to, by name and by Rock's admin GUID.</summary>
+        private static object GetRoles( RockContext rockContext )
+        {
+            return rockContext.Database.SqlQuery<string>( $@"
+SELECT CAST([Id] AS varchar(10)) + ' ' + CAST([Guid] AS varchar(36)) + ' ' + [Name]
+     + CASE WHEN [IsSecurityRole] = 1 THEN ' (security role)' ELSE '' END
+     + CASE WHEN [IsActive] = 0 THEN ' (inactive)' ELSE '' END
+     + CASE WHEN [Guid] = '{Rock.SystemGuid.Group.GROUP_ADMINISTRATORS}' THEN ' (Rock Administrators)' ELSE '' END
+FROM [Group]
+WHERE [Name] LIKE '%Website%' OR [Name] LIKE '%Web Editor%' OR [Name] LIKE 'RSR - %Admin%'
+   OR [Guid] = '{Rock.SystemGuid.Group.GROUP_ADMINISTRATORS}'
+ORDER BY [Name]" ).ToList();
+        }
+
+        /// <summary>Who has Edit on the Pro File Type (uploads need it).</summary>
+        private static object GetProFileTypeAuth( RockContext rockContext )
+        {
+            return rockContext.Database.SqlQuery<string>( $@"
+SELECT a.[Action] + ' ' + a.[AllowOrDeny] + ' ' + ISNULL(g.[Name], 'special role ' + CAST(a.[SpecialRole] AS varchar(10)))
+FROM [Auth] a
+LEFT JOIN [Group] g ON g.[Id] = a.[GroupId]
+WHERE a.[EntityTypeId] = (SELECT [Id] FROM [EntityType] WHERE [Name] = 'Rock.Model.BinaryFileType')
+  AND a.[EntityId] = (SELECT [Id] FROM [BinaryFileType] WHERE [Guid] = '{SystemGuid.ProFileType}')
+ORDER BY a.[Action], a.[Order]" ).ToList();
+        }
+
+        public class LavaAppRow
+        {
+            public int Id { get; set; }
+            public string Name { get; set; }
+            public string Slug { get; set; }
+            public bool IsActive { get; set; }
+            public string ConfigurationRiggingJson { get; set; }
+        }
+
+        public class LavaEndpointRow
+        {
+            public string Slug { get; set; }
+            public int HttpMethod { get; set; }
+            public int SecurityMode { get; set; }
+            public string EnabledLavaCommands { get; set; }
+            public string CodeTemplate { get; set; }
+            public string AdditionalSettingsJson { get; set; }
+        }
+
+        public class PageRow
+        {
+            public int Id { get; set; }
+            public Guid Guid { get; set; }
+            public string InternalName { get; set; }
+            public int LayoutId { get; set; }
+            public Guid LayoutGuid { get; set; }
+            public string LayoutName { get; set; }
+            public string LayoutFile { get; set; }
+            public int SiteId { get; set; }
+            public string SiteName { get; set; }
+            public string SiteTheme { get; set; }
         }
 
         private static object GetFileType( RockContext rockContext, string fileTypeGuid, Person person )

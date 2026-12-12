@@ -1,0 +1,319 @@
+{%- comment -%}
+    Batch editor (endpoint batch, POST, Application Edit; migration 8).
+    Without apply=1 it returns the batch panel for the selected photos (#pgp-detail).
+    With apply=1 it changes every selected photo:
+      mode=add     adds the chosen keywords / audiences / events (new keywords are created, lowercase)
+      mode=remove  removes them
+      ispublic     True / False sets Public on all of them; blank leaves it alone
+    Keywords and audience are attributes, saved per photo through Rock (modifybinaryfile,
+    attributes only). Events are RelatedEntity rows, changed with one SQL statement.
+    Selected GUIDs are checked against the Pro File Type (not deleted); at most 500 photos.
+{%- endcomment -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign resizedTypeId = ConfigurationRigging.ResizedFileTypeId -%}
+{%- assign keywordTypeId = ConfigurationRigging.KeywordsDefinedTypeId -%}
+{%- assign audienceTypeId = ConfigurationRigging.AudienceDefinedTypeId -%}
+{%- assign guidsIn = Form.guids | Remove:"'" | Remove:' ' | Default:'' -%}
+{%- assign apply = Form.apply | Default:'' -%}
+{%- assign mode = Form.mode | Default:'add' | Downcase -%}
+{%- if mode != 'remove' -%}{%- assign mode = 'add' -%}{%- endif -%}
+
+{%- comment -%} The selected photos, with their current keyword, audience and public values {%- endcomment -%}
+{%- sql list:'x{{ guidsIn }}' filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' return:'photos' -%}
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @Attr TABLE ([Key] nvarchar(100), Id int);
+INSERT INTO @Attr ([Key], Id)
+SELECT [Key], Id FROM Attribute
+WHERE EntityTypeId = @BinaryFileEntityTypeId
+  AND EntityTypeQualifierColumn = 'BinaryFileTypeId'
+  AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10))
+  AND [Key] IN ('PgpKeywords', 'PgpAudience', 'PgpIsPublic', 'PgpThumbnail');
+
+SELECT TOP 500 bf.Id, LOWER(CAST(bf.Guid AS varchar(36))) AS Guid, bf.FileName,
+       LOWER(ISNULL(kw.Value, '')) AS Keywords,
+       LOWER(ISNULL(aud.Value, '')) AS Audience,
+       ISNULL(pub.Value, '') AS IsPublic,
+       ISNULL(LOWER(CAST(th.Guid AS varchar(36))), '') AS ThumbGuid,
+       FORMAT(th.ModifiedDateTime, 'yyyyMMddHHmmss') AS ThumbVersion
+FROM BinaryFile bf
+LEFT JOIN AttributeValue kw ON kw.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpKeywords') AND kw.EntityId = bf.Id
+LEFT JOIN AttributeValue aud ON aud.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpAudience') AND aud.EntityId = bf.Id
+LEFT JOIN AttributeValue pub ON pub.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpIsPublic') AND pub.EntityId = bf.Id
+LEFT JOIN AttributeValue thv ON thv.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpThumbnail') AND thv.EntityId = bf.Id
+LEFT JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @resizedtypeid
+WHERE bf.BinaryFileTypeId = @filetypeid
+  AND bf.IsTemporary = 0
+  AND ',' + SUBSTRING(@list, 2, 40000) + ',' LIKE '%,' + CAST(bf.Guid AS varchar(36)) + ',%'
+ORDER BY bf.CreatedDateTime DESC;
+{%- endsql -%}
+{%- assign photoCount = photos | Size -%}
+
+{%- if apply == '1' -%}
+{%- comment -%} ===== Apply ===== {%- endcomment -%}
+{%- assign keywordsIn = Form.keywords | Remove:"'" | Default:'' -%}
+{%- assign newKeywordsIn = Form.newkeywords | Trim | Default:'' -%}
+{%- assign audienceIn = Form.audience | Remove:"'" | Default:'' -%}
+{%- assign eventsIn = Form.events | Remove:"'" | Default:'' -%}
+{%- assign publicIn = Form.ispublic | Trim | Default:'' -%}
+{%- assign personAliasId = CurrentPerson.PrimaryAliasId | Default:0 -%}
+
+{%- comment -%} Chosen keywords that belong to the keyword Defined Type {%- endcomment -%}
+{%- sql list:'x{{ keywordsIn }}' dt:'{{ keywordTypeId }}' return:'kwRows' -%}
+SELECT LOWER(CAST(Guid AS varchar(36))) AS Guid FROM DefinedValue
+WHERE DefinedTypeId = @dt
+  AND ',' + SUBSTRING(@list, 2, 8000) + ',' LIKE '%,' + CAST(Guid AS varchar(36)) + ',%';
+{%- endsql -%}
+{%- capture kwChosen -%}{%- for r in kwRows -%}{{ r.Guid }},{%- endfor -%}{%- endcapture -%}
+
+{%- comment -%} New keywords (add mode only): match by text, else create in lowercase, as update.lava does {%- endcomment -%}
+{%- if mode == 'add' and photoCount > 0 -%}
+{%- assign newNames = newKeywordsIn | Split:',' -%}
+{%- for rawName in newNames -%}
+    {%- assign kwName = rawName | Remove:"'" | RegExReplace:'[ ]+',' ' | Trim | Downcase -%}
+    {%- if kwName != '' -%}
+        {%- sql n:'{{ kwName }}' dt:'{{ keywordTypeId }}' return:'existingRows' -%}
+SELECT TOP 1 LOWER(CAST(Guid AS varchar(36))) AS Guid FROM DefinedValue
+WHERE DefinedTypeId = @dt AND Value = @n;
+        {%- endsql -%}
+        {%- assign existing = existingRows | First -%}
+        {%- if existing -%}
+            {%- capture kwChosen -%}{{ kwChosen }}{{ existing.Guid }},{%- endcapture -%}
+        {%- else -%}
+            {%- modifydefinedvalue id:'0' -%}
+                [[ property name:'DefinedTypeId' ]]{{ keywordTypeId }}[[ endproperty ]]
+                [[ property name:'Value' ]]{{ kwName }}[[ endproperty ]]
+            {%- endmodifydefinedvalue -%}
+            {%- if ModifyResult.Success -%}
+                {%- assign newGuid = ModifyResult.DefinedValue.Guid | Downcase -%}
+                {%- capture kwChosen -%}{{ kwChosen }}{{ newGuid }},{%- endcapture -%}
+            {%- endif -%}
+        {%- endif -%}
+    {%- endif -%}
+{%- endfor -%}
+{%- endif -%}
+
+{%- comment -%} Chosen audiences that belong to the audience Defined Type {%- endcomment -%}
+{%- sql list:'x{{ audienceIn }}' dt:'{{ audienceTypeId }}' return:'audRows' -%}
+SELECT LOWER(CAST(Guid AS varchar(36))) AS Guid FROM DefinedValue
+WHERE DefinedTypeId = @dt
+  AND ',' + SUBSTRING(@list, 2, 8000) + ',' LIKE '%,' + CAST(Guid AS varchar(36)) + ',%';
+{%- endsql -%}
+{%- capture audChosen -%}{%- for r in audRows -%}{{ r.Guid }},{%- endfor -%}{%- endcapture -%}
+{%- assign kwChosenList = kwChosen | Split:',' -%}
+{%- assign audChosenList = audChosen | Split:',' -%}
+
+{%- assign setPublic = '' -%}
+{%- if publicIn == 'True' or publicIn == 'False' -%}{%- assign setPublic = publicIn -%}{%- endif -%}
+{%- assign attrChange = false -%}
+{%- if kwChosen != '' or audChosen != '' or setPublic != '' -%}{%- assign attrChange = true -%}{%- endif -%}
+
+{%- comment -%} Attributes, photo by photo; only photos whose values change are saved {%- endcomment -%}
+{%- assign savedCount = 0 -%}
+{%- assign failedCount = 0 -%}
+{%- assign firstError = '' -%}
+{%- if attrChange -%}
+{%- for photo in photos -%}
+    {%- assign kwOld = photo.Keywords | Split:',' -%}
+    {%- assign audOld = photo.Audience | Split:',' -%}
+    {%- if mode == 'add' -%}
+        {%- capture kwNew -%}{{ photo.Keywords }}{%- for g in kwChosenList -%}{%- unless photo.Keywords contains g -%},{{ g }}{%- endunless -%}{%- endfor -%}{%- endcapture -%}
+        {%- capture audNew -%}{{ photo.Audience }}{%- for g in audChosenList -%}{%- unless photo.Audience contains g -%},{{ g }}{%- endunless -%}{%- endfor -%}{%- endcapture -%}
+    {%- else -%}
+        {%- capture kwNew -%}{%- for g in kwOld -%}{%- unless kwChosen contains g -%}{{ g }},{%- endunless -%}{%- endfor -%}{%- endcapture -%}
+        {%- capture audNew -%}{%- for g in audOld -%}{%- unless audChosen contains g -%}{{ g }},{%- endunless -%}{%- endfor -%}{%- endcapture -%}
+    {%- endif -%}
+    {%- assign kwNew = kwNew | Split:',' | Distinct | Join:',' -%}
+    {%- assign audNew = audNew | Split:',' | Distinct | Join:',' -%}
+    {%- assign kwCur = kwOld | Join:',' -%}
+    {%- assign audCur = audOld | Join:',' -%}
+    {%- assign publicNew = setPublic | Default:photo.IsPublic -%}
+    {%- if kwNew != kwCur or audNew != audCur or publicNew != photo.IsPublic -%}
+        {%- modifybinaryfile id:'{{ photo.Guid }}' -%}
+            [[ attribute key:'PgpKeywords' ]]{{ kwNew }}[[ endattribute ]]
+            [[ attribute key:'PgpAudience' ]]{{ audNew }}[[ endattribute ]]
+            [[ attribute key:'PgpIsPublic' ]]{{ publicNew }}[[ endattribute ]]
+        {%- endmodifybinaryfile -%}
+        {%- if ModifyResult.Success -%}
+            {%- assign savedCount = savedCount | Plus:1 -%}
+        {%- else -%}
+            {%- assign failedCount = failedCount | Plus:1 -%}
+            {%- if firstError == '' -%}{%- assign firstError = ModifyResult.ErrorMessage | Default:'Save failed.' -%}{%- endif -%}
+        {%- endif -%}
+    {%- endif -%}
+{%- endfor -%}
+{%- endif -%}
+
+{%- comment -%} Events: link (add) or unlink (remove) every chosen occurrence on every selected photo {%- endcomment -%}
+{%- assign eventRows = 0 -%}
+{%- if eventsIn != '' and photoCount > 0 -%}
+    {%- sql photos:'x{{ guidsIn }}' list:'x{{ eventsIn }}' mode:'{{ mode }}' filetypeid:'{{ fileTypeId }}' alias:'{{ personAliasId }}' return:'eventResult' -%}
+SET NOCOUNT ON;
+DECLARE @Changed int = 0;
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
+DECLARE @AliasId int = NULLIF(TRY_CAST(@alias AS int), 0);
+DECLARE @PhotoIds TABLE (Id int PRIMARY KEY);
+INSERT INTO @PhotoIds (Id)
+SELECT TOP 500 bf.Id FROM BinaryFile bf
+WHERE bf.BinaryFileTypeId = @filetypeid AND bf.IsTemporary = 0
+  AND ',' + SUBSTRING(@photos, 2, 40000) + ',' LIKE '%,' + CAST(bf.Guid AS varchar(36)) + ',%';
+DECLARE @EventIds TABLE (Id int PRIMARY KEY);
+INSERT INTO @EventIds (Id)
+SELECT o.Id FROM EventItemOccurrence o
+WHERE ',' + SUBSTRING(@list, 2, 8000) + ',' LIKE '%,' + CAST(o.Guid AS varchar(36)) + ',%';
+
+IF @mode = 'remove'
+BEGIN
+    DELETE re FROM RelatedEntity re
+    WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.SourceEntityId IN (SELECT Id FROM @PhotoIds)
+      AND re.TargetEntityTypeId = @OccurrenceEntityTypeId AND re.TargetEntityId IN (SELECT Id FROM @EventIds)
+      AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT';
+    SET @Changed = @@ROWCOUNT;
+END
+ELSE
+BEGIN
+    INSERT INTO RelatedEntity ([SourceEntityTypeId], [SourceEntityId], [TargetEntityTypeId], [TargetEntityId], [PurposeKey], [IsSystem], [Order],
+                               [CreatedDateTime], [ModifiedDateTime], [CreatedByPersonAliasId], [ModifiedByPersonAliasId], [Guid])
+    SELECT @BinaryFileEntityTypeId, p.Id, @OccurrenceEntityTypeId, e.Id, 'PHOTO-GALLERY-PRO-EVENT', 0, 0,
+           GETDATE(), GETDATE(), @AliasId, @AliasId, NEWID()
+    FROM @PhotoIds p CROSS JOIN @EventIds e
+    WHERE NOT EXISTS (
+        SELECT 1 FROM RelatedEntity re
+        WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.SourceEntityId = p.Id
+          AND re.TargetEntityTypeId = @OccurrenceEntityTypeId AND re.TargetEntityId = e.Id
+          AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT');
+    SET @Changed = @@ROWCOUNT;
+END
+SELECT @Changed AS Changed;
+    {%- endsql -%}
+    {%- assign eventFirst = eventResult | First -%}
+    {%- assign eventRows = eventFirst.Changed | AsInteger | Default:0 -%}
+{%- endif -%}
+
+{%- comment -%} Reply (into #pgp-batch-status); data-pgp-batch-done makes content.lava refresh the gallery {%- endcomment -%}
+{%- if photoCount == 0 -%}
+<div class="alert alert-warning">None of the selected photos were found.</div>
+{%- elsif failedCount > 0 -%}
+<div class="alert alert-warning" data-pgp-batch-done>
+    <strong>{{ failedCount }} photo{% if failedCount != 1 %}s{% endif %} not saved:</strong> {{ firstError | Escape }}
+    {%- if savedCount > 0 %}<br>{{ savedCount }} saved.{% endif -%}
+</div>
+{%- else -%}
+<div class="pgp-saved" data-pgp-batch-done><i class="fa fa-check"></i>
+    {%- if savedCount == 0 and eventRows == 0 %} No changes needed
+    {%- else %} Done{% if savedCount > 0 %} · {{ savedCount }} photo{% if savedCount != 1 %}s{% endif %} updated{% endif %}{% if eventRows > 0 %} · {{ eventRows }} event link{% if eventRows != 1 %}s{% endif %} {% if mode == 'add' %}added{% else %}removed{% endif %}{% endif %}
+    {%- endif -%}
+</div>
+{%- endif -%}
+
+{%- else -%}
+{%- comment -%} ===== Panel ===== {%- endcomment -%}
+{%- sql dt:'{{ keywordTypeId }}' return:'keywordOptions' -%}
+SELECT LOWER(CAST(Guid AS varchar(36))) AS Guid, Value
+FROM DefinedValue
+WHERE DefinedTypeId = @dt AND IsActive = 1
+ORDER BY Value;
+{%- endsql -%}
+{%- sql dt:'{{ audienceTypeId }}' return:'audienceOptions' -%}
+SELECT LOWER(CAST(Guid AS varchar(36))) AS Guid, Value
+FROM DefinedValue
+WHERE DefinedTypeId = @dt AND IsActive = 1
+ORDER BY [Order], Value;
+{%- endsql -%}
+{%- comment -%} Event occurrences: same list and order as the details panel (past newest first, then upcoming) {%- endcomment -%}
+{%- sql return:'eventOptions' -%}
+SELECT TOP 750 LOWER(CAST(o.Guid AS varchar(36))) AS Guid,
+       ei.Name
+       + ISNULL(' · ' + c.Name, '')
+       + ISNULL(' · ' + NULLIF(LTRIM(o.Location), ''), '')
+       + ISNULL(' · ' + FORMAT(s.EffectiveStartDate, 'MMM d, yyyy')
+               + CASE WHEN s.EffectiveEndDate > s.EffectiveStartDate THEN ' – ' + FORMAT(s.EffectiveEndDate, 'MMM d, yyyy') ELSE '' END, '') AS Label
+FROM EventItemOccurrence o
+INNER JOIN EventItem ei ON ei.Id = o.EventItemId
+LEFT JOIN Campus c ON c.Id = o.CampusId
+LEFT JOIN Schedule s ON s.Id = o.ScheduleId
+WHERE ei.IsActive = 1 AND (s.EffectiveEndDate IS NULL OR s.EffectiveEndDate >= DATEADD(year, -3, GETDATE()))
+ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= GETDATE() THEN 1 ELSE 2 END,
+         CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= GETDATE()
+              THEN DATEDIFF(day, COALESCE(s.EffectiveStartDate, o.NextStartDateTime), GETDATE())
+              ELSE DATEDIFF(day, GETDATE(), COALESCE(s.EffectiveStartDate, o.NextStartDateTime)) END,
+         ei.Name;
+{%- endsql -%}
+
+<div class="pgp-detail-panel pgp-batch" id="pgp-batch">
+    <div class="pgp-detail-head">
+        <strong class="pgp-detail-name"><span class="pgp-batch-count">{{ photoCount }}</span> photo<span class="pgp-batch-plural">{% if photoCount != 1 %}s{% endif %}</span> selected</strong>
+        <button type="button" class="btn btn-link btn-xs pgp-batch-all" title="Select every photo shown in the gallery">Select all</button>
+        <button type="button" class="pgp-close pgp-batch-clear" aria-label="Clear selection" title="Clear selection">&times;</button>
+    </div>
+
+    <div class="pgp-batch-thumbs">
+        {%- for photo in photos limit:12 -%}
+        {%- if photo.ThumbGuid != '' -%}<img src="/GetImage.ashx?guid={{ photo.ThumbGuid }}&w=96&v={{ photo.ThumbVersion }}" alt="" title="{{ photo.FileName | Escape }}">
+        {%- else -%}<span class="pgp-batch-thumb-pending" title="{{ photo.FileName | Escape }}"><i class="fa fa-spinner fa-spin"></i></span>{%- endif -%}
+        {%- endfor -%}
+        {%- if photoCount > 12 -%}<span class="pgp-batch-more">+{{ photoCount | Minus:12 }}</span>{%- endif -%}
+    </div>
+
+    <lava-form class="pgp-edit pgp-batch-form">
+        <input type="hidden" name="guids" value="{{ guidsIn }}">
+        <input type="hidden" name="apply" value="1">
+
+        <div class="form-group">
+            <div class="btn-group btn-group-justified pgp-batch-mode" data-toggle="buttons" role="group" aria-label="Add or remove">
+                <label class="btn btn-default active"><input type="radio" name="mode" value="add" checked> <i class="fa fa-plus"></i> Add</label>
+                <label class="btn btn-default"><input type="radio" name="mode" value="remove"> <i class="fa fa-minus"></i> Remove</label>
+            </div>
+            <small class="pgp-batch-hint">Adds the choices below to every selected photo, or removes them. Anything you don't choose stays as it is.</small>
+        </div>
+
+        <div class="form-group">
+            <label class="control-label">Events</label>
+            <select name="events" class="form-control pgp-chosen" multiple data-placeholder="Choose event occurrences">
+                {%- for ev in eventOptions -%}
+                <option value="{{ ev.Guid }}">{{ ev.Label | Escape }}</option>
+                {%- endfor -%}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="control-label">Keywords</label>
+            <select name="keywords" class="form-control pgp-chosen" multiple data-allow-add="newkeywords" data-placeholder="Choose or type keywords">
+                {%- for dv in keywordOptions -%}
+                <option value="{{ dv.Guid }}">{{ dv.Value | Escape }}</option>
+                {%- endfor -%}
+            </select>
+            <input type="hidden" name="newkeywords" value="">
+        </div>
+
+        <div class="form-group">
+            <label class="control-label">Audience</label>
+            <select name="audience" class="form-control pgp-chosen" multiple data-placeholder="Choose audiences">
+                {%- for dv in audienceOptions -%}
+                <option value="{{ dv.Guid }}">{{ dv.Value | Escape }}</option>
+                {%- endfor -%}
+            </select>
+        </div>
+
+        <div class="form-group pgp-batch-public">
+            <span class="control-label">Public</span>
+            <div class="btn-group" data-toggle="buttons" role="group" aria-label="Public">
+                <label class="btn btn-default btn-xs active"><input type="radio" name="ispublic" value="" checked> No change</label>
+                <label class="btn btn-default btn-xs"><input type="radio" name="ispublic" value="True"> Yes</label>
+                <label class="btn btn-default btn-xs"><input type="radio" name="ispublic" value="False"> No</label>
+            </div>
+        </div>
+
+        <div id="pgp-batch-status"></div>
+        <button type="button" class="btn btn-primary btn-sm pgp-save"
+                hx-post="^/photo-gallery-pro/batch"
+                hx-include="closest lava-form"
+                hx-target="#pgp-batch-status"
+                hx-on::before-request="this.classList.add('is-busy'); this.disabled = true;"
+                hx-on::after-request="this.classList.remove('is-busy'); this.disabled = false;">
+            <span class="pgp-save-label">Apply to <span class="pgp-batch-count">{{ photoCount }}</span> photo<span class="pgp-batch-plural">{% if photoCount != 1 %}s{% endif %}</span></span>
+            <span class="pgp-save-busy"><i class="fa fa-spinner fa-spin"></i> Applying…</span>
+        </button>
+    </lava-form>
+</div>
+{%- endif -%}

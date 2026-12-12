@@ -86,6 +86,73 @@ namespace dev.uplands.PhotoGalleryPro
         public const string ProcessPhotosJob = "60c39abc-c0c0-45b1-a7cb-f835a7147c44";
 
         #endregion
+
+        #region Lava Application
+
+        /// <summary>Lava Application "PhotoGalleryPro", slug photo-gallery-pro.</summary>
+        public const string LavaApplication = "2a7c26da-efbd-4c5f-9076-be99525d7be5";
+
+        public const string BrowseEndpoint = "c9e5e779-9547-4fe4-ae73-12425f9046b0";
+        public const string DetailEndpoint = "047c3d33-9908-4a6d-8740-3e6e55d6a050";
+        public const string UpdateEndpoint = "b42fb6e9-829e-43a3-9110-2ad4e036ded6";
+        public const string RateEndpoint = "73e6d2d6-9d63-49d4-9c02-0b64e52702fb";
+        public const string DeleteEndpoint = "823d35e7-e774-42f2-8d8c-b3a8d2a11f23";
+        public const string RestoreEndpoint = "49a29b59-2583-46f4-ae5f-57a63b88d233";
+        /// <summary>Endpoint batch (POST, migration 8): adds or removes keywords, audience and events on many photos, sets Public.</summary>
+        public const string BatchEndpoint = "779962a7-afb9-444d-a20a-2bca4973793e";
+
+        public const string AppExecuteViewEditorsAuth = "1c380856-1816-4622-9235-fdbd65c19c4d";
+        public const string AppExecuteViewRockAdminAuth = "9647a694-56d1-481a-b960-b41b491cee13";
+        public const string AppExecuteViewAdminsAuth = "16fc355b-1c82-4a4d-8cb9-9f9746784e81";
+        public const string AppExecuteEditEditorsAuth = "2526bb3e-77b5-4dc0-884d-aac27f1fad12";
+        public const string AppExecuteEditRockAdminAuth = "52ec52d0-2f7e-4d85-85df-cc24eca37750";
+        public const string AppExecuteEditAdminsAuth = "0b0cc08b-f9bf-4517-96e4-8ba78ee269e7";
+        public const string AppViewAdminsAuth = "af41f7f9-8429-4331-8ddb-c1608a0c4909";
+        public const string AppEditAdminsAuth = "205566d6-ace9-4a72-b423-1fe7863a4179";
+        public const string AppAdministrateAdminsAuth = "44d6e243-5372-4e3a-a851-aaf8aefd3382";
+
+        #endregion
+
+        #region Gallery page
+
+        /// <summary>
+        /// The page that holds the gallery: dev page 42049, created by hand for it. Pages made
+        /// on dev don't exist on production, so there the migration adds nothing.
+        /// </summary>
+        public const string GalleryPage = "c2e789a3-1f2d-4e9f-80ef-5b325934293f";
+
+        /// <summary>Lava Application Content block on the gallery page.</summary>
+        public const string GalleryBlock = "74aff5f1-3420-4dcf-94f9-04a5f2369053";
+
+        /// <summary>Rock's Lava Application Content block type.</summary>
+        public const string LavaApplicationContentBlockType = "9d863719-3e92-8681-4ddc-de63acefedf1";
+
+        #endregion
+
+        #region Downloads (migration 7)
+
+        /// <summary>REST action Download: logs an interaction, then hands the chosen size to GetFile/GetImage.</summary>
+        public const string DownloadRestAction = "63070a0b-db4a-45a5-bfd9-7a98cc0849c2";
+
+        /// <summary>Interaction channel "Photo Gallery Pro Downloads": one component per photo, one interaction per download.</summary>
+        public const string DownloadInteractionChannel = "07ac777b-4939-4f47-8f8f-d9f4a7eb5517";
+
+        /// <summary>Internal page "Photo Download" (route photo-download/{PhotoGuid}), hidden from navigation.
+        /// Its View security also decides who may call the Download action.</summary>
+        public const string DownloadPage = "4fa62016-abf9-4cfb-9b57-45731b2e0527";
+        public const string DownloadPageRoute = "7ae92851-f86d-401b-be4a-0292241a7766";
+        public const string DownloadBlock = "2aea5a90-2fd0-449c-8997-b5050e5e6e42";
+        public const string DownloadHtmlContent = "5735dc6a-d06c-418f-94e6-dbb8bc2f8c38";
+
+        public const string DownloadViewAdminsAuth = "2bbb9ab8-5970-40d0-9d55-ffbdca067d8b";
+        public const string DownloadViewStaffAuth = "65f31aa2-ddbd-47e1-8452-8cfef42966b1";
+        public const string DownloadViewStaffLikeAuth = "975141cf-44b9-4f0c-a913-9a91354bc0ea";
+        public const string DownloadViewDenyAllAuth = "683c9f5b-fae7-4d59-a554-18f489fd3629";
+
+        /// <summary>Rock's HTML Content block type.</summary>
+        public const string HtmlContentBlockType = "19B61D65-37E3-459F-A44F-DEF0089118A3";
+
+        #endregion
     }
 
     /// <summary>
@@ -108,5 +175,14 @@ namespace dev.uplands.PhotoGalleryPro
 
         /// <summary>On a resized file: "thumb" or "mid".</summary>
         public const string Rendition = "PgpRendition";
+    }
+
+    /// <summary>
+    /// RelatedEntity purpose keys. A photo (BinaryFile, source) links to an Event Item
+    /// Occurrence (target) with one row per pair; the web files use the same literal.
+    /// </summary>
+    public static class RelatedEntityPurposeKey
+    {
+        public const string EventOccurrence = "PHOTO-GALLERY-PRO-EVENT";
     }
 }
