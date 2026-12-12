@@ -116,10 +116,20 @@ namespace dev.uplands.PhotoGalleryPro
         #region Gallery page
 
         /// <summary>
-        /// The page that holds the gallery: dev page 42049, created by hand for it. Pages made
-        /// on dev don't exist on production, so there the migration adds nothing.
+        /// Dev page 42049, made by hand before the plugin made its own page. Only migration 6
+        /// uses it (it adds nothing where the page doesn't exist); migration 9 moves the block off it.
         /// </summary>
-        public const string GalleryPage = "c2e789a3-1f2d-4e9f-80ef-5b325934293f";
+        public const string LegacyDevGalleryPage = "c2e789a3-1f2d-4e9f-80ef-5b325934293f";
+
+        /// <summary>"Photo Gallery Pro" page under Rock's Tools page (migration 9), route photo-gallery.</summary>
+        public const string GalleryPage = "6bbd7879-09f1-4208-8d4b-55675b13dc10";
+        public const string GalleryPageRoute = "c0e41a7f-6e80-49a6-ad9a-e8f2e4a9ffe8";
+
+        public const string GalleryViewAdminsAuth = "f8c51d83-25e0-4622-8147-61316a2ee975";
+        public const string GalleryViewWebAdminsAuth = "6efbe523-6f15-40f1-9109-d34785d7202d";
+        public const string GalleryViewStaffAuth = "b29960cd-5f06-420f-bccc-7bb62abbe65d";
+        public const string GalleryViewStaffLikeAuth = "0fa40ce8-1ec5-42e0-a0c9-7cee00954fb2";
+        public const string GalleryViewDenyAllAuth = "5d39ee78-48a4-4b39-bfe2-097c985654cc";
 
         /// <summary>Lava Application Content block on the gallery page.</summary>
         public const string GalleryBlock = "74aff5f1-3420-4dcf-94f9-04a5f2369053";

@@ -16,7 +16,7 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
         public override void Up()
         {
             Sql( $@"
-DECLARE @PageId int = (SELECT [Id] FROM [Page] WHERE [Guid] = '{SystemGuid.GalleryPage}');
+DECLARE @PageId int = (SELECT [Id] FROM [Page] WHERE [Guid] = '{SystemGuid.LegacyDevGalleryPage}');
 DECLARE @BlockTypeId int = (SELECT [Id] FROM [BlockType] WHERE [Guid] = '{SystemGuid.LavaApplicationContentBlockType}');
 
 IF @PageId IS NOT NULL AND @BlockTypeId IS NOT NULL

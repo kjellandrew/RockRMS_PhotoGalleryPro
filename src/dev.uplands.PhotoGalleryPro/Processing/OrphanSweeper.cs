@@ -124,8 +124,10 @@ namespace dev.uplands.PhotoGalleryPro.Processing
 
             var olderThan = RockDateTime.Now - MinimumAge;
 
-            // Leftover renditions. A rendition is kept while any photo points to it, or while
-            // its source photo exists at all (any File Type, deleted or not).
+            // Leftover renditions. A rendition is kept while any existing photo points to it, or
+            // while its source photo exists at all (any File Type, deleted or not). Rock leaves a
+            // purged photo's attribute values behind, so a reference counts only when the photo
+            // that holds it still exists.
             const string orphanFilesSql = @"
 FROM [BinaryFile] r
 LEFT JOIN [AttributeValue] src ON src.[AttributeId] = @p1 AND src.[EntityId] = r.[Id]
@@ -133,6 +135,7 @@ WHERE r.[BinaryFileTypeId] = @p0
   AND COALESCE( r.[ModifiedDateTime], r.[CreatedDateTime] ) < @p4
   AND NOT EXISTS (
       SELECT 1 FROM [AttributeValue] ref
+      INNER JOIN [BinaryFile] holder ON holder.[Id] = ref.[EntityId]
       WHERE ref.[AttributeId] IN ( @p2, @p3 )
         AND ref.[Value] <> ''
         AND TRY_CAST( ref.[Value] AS uniqueidentifier ) = r.[Guid] )
