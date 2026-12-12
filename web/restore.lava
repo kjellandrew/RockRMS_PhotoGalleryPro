@@ -30,7 +30,7 @@ UPDATE BinaryFile SET IsTemporary = 0, ModifiedDateTime = @RockNow WHERE Id = @i
      hx-get="^/photo-gallery-pro/detail?guid={{ fileGuid | EscapeDataString }}&restored=1"
      hx-trigger="load"
      hx-target="#pgp-detail">
-    <p><i class="fa fa-spinner fa-spin"></i> Recovered. Loading…</p>
+    <p><i class="ti ti-loader-2 pgp-spin"></i> Recovered. Loading…</p>
 </div>
 {%- else -%}
 <div class="pgp-detail-panel">

@@ -1,0 +1,48 @@
+{%- comment -%}
+    One button per size a photo can offer. Used by the download page (download.lava) and the
+    gallery's download dialog (detail.lava). Each button goes to the plugin's Download action,
+    which logs the download as a Rock interaction and then hands over the file.
+    Sizes: Thumb (processed thumbnail), Medium (1920 px long edge, when the original is larger),
+    Large (the 3840 px mid-res, when one was made), Original (always).
+    Inputs: dlGuid, dlFileName, dlWidth, dlHeight, dlFileSize,
+            dlThumbGuid, dlThumbWidth, dlThumbHeight, dlThumbSize,
+            dlMidGuid, dlMidWidth, dlMidHeight, dlMidSize
+{%- endcomment -%}
+{%- assign dlMediumEdge = 1920 -%}
+{%- assign dlW = dlWidth | AsInteger | Default:0 -%}
+{%- assign dlH = dlHeight | AsInteger | Default:0 -%}
+{%- assign dlLongEdge = dlW -%}{%- if dlH > dlW -%}{%- assign dlLongEdge = dlH -%}{%- endif -%}
+{%- assign dlThumb = dlThumbGuid | Default:'' -%}
+{%- assign dlMid = dlMidGuid | Default:'' -%}
+{%- assign dlUrl = '/api/dev_uplands/PhotoGalleryPro/Download?guid=' | Append:dlGuid | Append:'&size=' -%}
+{%- assign dlBaseName = dlFileName | Default:'photo' | RegExReplace:'[.][^.]*$','' -%}
+<div class="pgp-dl-sizes">
+    {%- if dlThumb != '' -%}
+    <a class="pgp-dl-size" href="{{ dlUrl }}thumb" download="{{ dlBaseName | Escape }}_thumb.jpg">
+        <span class="pgp-dl-size-name">Thumb</span>
+        <span class="pgp-dl-size-meta">{{ dlThumbWidth }} × {{ dlThumbHeight }} · {{ dlThumbSize | DividedBy:1024,0 }} KB</span>
+        <i class="ti ti-download"></i>
+    </a>
+    {%- endif -%}
+    {%- if dlThumb != '' and dlLongEdge > dlMediumEdge -%}
+    {%- assign dlMediumWidth = dlW | Times:dlMediumEdge | DividedBy:dlLongEdge,0 -%}
+    {%- assign dlMediumHeight = dlH | Times:dlMediumEdge | DividedBy:dlLongEdge,0 -%}
+    <a class="pgp-dl-size" href="{{ dlUrl }}medium" download="{{ dlBaseName | Escape }}_{{ dlMediumEdge }}.jpg">
+        <span class="pgp-dl-size-name">Medium</span>
+        <span class="pgp-dl-size-meta">{{ dlMediumWidth }} × {{ dlMediumHeight }} · for web and screens</span>
+        <i class="ti ti-download"></i>
+    </a>
+    {%- endif -%}
+    {%- if dlMid != '' -%}
+    <a class="pgp-dl-size" href="{{ dlUrl }}large" download="{{ dlBaseName | Escape }}_large.jpg">
+        <span class="pgp-dl-size-name">Large</span>
+        <span class="pgp-dl-size-meta">{{ dlMidWidth }} × {{ dlMidHeight }} · {{ dlMidSize | DividedBy:1048576,1 }} MB</span>
+        <i class="ti ti-download"></i>
+    </a>
+    {%- endif -%}
+    <a class="pgp-dl-size" href="{{ dlUrl }}original" download="{{ dlFileName | Escape }}">
+        <span class="pgp-dl-size-name">Original</span>
+        <span class="pgp-dl-size-meta">{{ dlWidth }} × {{ dlHeight }} · {{ dlFileSize | DividedBy:1048576,1 }} MB · for print</span>
+        <i class="ti ti-download"></i>
+    </a>
+</div>

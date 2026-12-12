@@ -33,7 +33,7 @@ WHERE l.[SiteId] = (SELECT [SiteId] FROM [Layout] WHERE [Id] = (SELECT [LayoutId
             var parentGuid = SqlScalar( $"SELECT CAST([Guid] AS varchar(36)) FROM [Page] WHERE [Guid] = '{SystemGuid.IntranetToolsPage}'" ) as string
                 ?? Rock.SystemGuid.Page.TOOLS;
 
-            RockMigrationHelper.AddPage( true, parentGuid, layoutGuid, "Photo Gallery Pro", "Upload, tag and find photos for the website.", SystemGuid.GalleryPage, "fa fa-images" );
+            RockMigrationHelper.AddPage( true, parentGuid, layoutGuid, "Photo Gallery Pro", "Upload, tag and find photos for the website.", SystemGuid.GalleryPage, "ti ti-library-photo" );
             Sql( $@"UPDATE [Page] SET [IsSystem] = 0, [PageDisplayDescription] = 0, [PageTitle] = N'Photo Gallery Pro', [BrowserTitle] = N'Photo Gallery Pro' WHERE [Guid] = '{SystemGuid.GalleryPage}';" );
 
             // Route, unless another page already has it

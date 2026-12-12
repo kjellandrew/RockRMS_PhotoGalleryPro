@@ -27,7 +27,7 @@ WHERE l.[SiteId] = (SELECT [SiteId] FROM [Layout] WHERE [Id] = (SELECT [LayoutId
                 throw new System.Exception( "Photo Gallery Pro: the internal site's FullWidth layout was not found." );
             }
 
-            RockMigrationHelper.AddPage( true, SystemGuid.InstalledPluginsPage, layoutGuid, "Photo Gallery Pro", "Storage, access and a checklist for the Photo Gallery Pro plugin.", SystemGuid.SetupPage, "fa fa-cog" );
+            RockMigrationHelper.AddPage( true, SystemGuid.InstalledPluginsPage, layoutGuid, "Photo Gallery Pro", "Storage, access and a checklist for the Photo Gallery Pro plugin.", SystemGuid.SetupPage, "ti ti-settings" );
             Sql( $@"UPDATE [Page] SET [IsSystem] = 0, [PageDisplayDescription] = 0, [PageTitle] = N'Photo Gallery Pro', [BrowserTitle] = N'Photo Gallery Pro Setup' WHERE [Guid] = '{SystemGuid.SetupPage}';" );
 
             Sql( $@"

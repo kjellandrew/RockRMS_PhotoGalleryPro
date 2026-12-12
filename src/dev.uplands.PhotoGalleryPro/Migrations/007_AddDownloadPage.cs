@@ -39,7 +39,7 @@ WHERE l.[SiteId] = (SELECT [SiteId] FROM [Layout] WHERE [Id] = (SELECT [LayoutId
                 throw new System.Exception( "Photo Gallery Pro: the internal site's FullWidth layout was not found." );
             }
 
-            RockMigrationHelper.AddPage( true, Rock.SystemGuid.Page.INTERNAL_HOMEPAGE, layoutGuid, "Photo Download", "Download a Photo Gallery Pro photo in a chosen size. Opened from a photo's download link.", SystemGuid.DownloadPage, "fa fa-download" );
+            RockMigrationHelper.AddPage( true, Rock.SystemGuid.Page.INTERNAL_HOMEPAGE, layoutGuid, "Photo Download", "Download a Photo Gallery Pro photo in a chosen size. Opened from a photo's download link.", SystemGuid.DownloadPage, "ti ti-download" );
             Sql( $@"UPDATE [Page] SET [DisplayInNavWhen] = 2, [PageDisplayDescription] = 0, [PageTitle] = N'Download Photo', [BrowserTitle] = N'Download Photo' WHERE [Guid] = '{SystemGuid.DownloadPage}';" );
             RockMigrationHelper.AddOrUpdatePageRoute( SystemGuid.DownloadPage, "photo-download/{PhotoGuid}", SystemGuid.DownloadPageRoute );
 

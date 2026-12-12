@@ -7,7 +7,8 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 - Description, rating, keywords and date taken are read from the photo's XMP/IPTC/EXIF metadata
 - Edit one photo, or select many and add or remove keywords, audience and events in one go
 - Link photos to calendar event occurrences
-- Downloads in several sizes, each logged as an interaction
+- Downloads in several sizes from the gallery's download dialog or a shareable staff page, each logged as an interaction
+- Tabler icons, like Rock's own UI (Rock drops FontAwesome in v21)
 - Soft delete, one photo or a whole selection, with Undo and recovery until Rock's cleanup job purges the files
 - **Insert from Photo Gallery Pro** in Rock's HTML editor
 - Lava shortcodes for a photo, a bento grid, a banner and a public gallery page
@@ -42,7 +43,7 @@ Copying the DLL restarts Rock. On start, Rock runs the plugin's migrations, whic
 - Defined Type **Photo Gallery Pro Keywords** (audience uses Rock's Audience Type)
 - Lava Application **PhotoGalleryPro**, slug `photo-gallery-pro`, with its endpoints
 - Page **Photo Gallery Pro** under **Intranet → Tools**, route `/photo-gallery` (under Rock's main **Tools** menu if Intranet → Tools has been deleted)
-- Hidden page **Photo Download**, route `/photo-download/{PhotoGuid}`, and interaction channel **Photo Gallery Pro Downloads**
+- Hidden page **Photo Download**, route `/photo-download/{PhotoGuid}` (the address the download dialog's *Copy page link* gives out), and interaction channel **Photo Gallery Pro Downloads**
 - Page **Photo Gallery Pro** under **Admin Tools → Installed Plugins**, route `/admin/plugins/photo-gallery-pro` (the setup page)
 - Job **Photo Gallery Pro: Process Photos**, every 2 minutes
 - An HTML Content block in the internal site's Header zone (site level) that loads `picker.js`

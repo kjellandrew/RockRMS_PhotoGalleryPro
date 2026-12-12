@@ -27,7 +27,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
     public partial class PhotoGalleryProController
     {
         /// <summary>The last migration this build ships. The checklist compares it with what Rock ran.</summary>
-        private const int ExpectedMigration = 17;
+        private const int ExpectedMigration = 18;
 
         private const string ContainerNameKey = "AzureBlobContainerName";
         private const string FolderPathKey = "AzureBlobContainerFolderPath";

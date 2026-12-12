@@ -10,9 +10,9 @@
 
     <div class="panel panel-block">
         <div class="panel-heading">
-            <h1 class="panel-title"><i class="fa fa-clipboard-check"></i> Checklist</h1>
+            <h1 class="panel-title"><i class="ti ti-clipboard-check"></i> Checklist</h1>
             <div class="panel-labels">
-                <button type="button" class="btn btn-xs btn-default" id="pgp-setup-reload"><i class="fa fa-sync"></i> Check again</button>
+                <button type="button" class="btn btn-xs btn-default" id="pgp-setup-reload"><i class="ti ti-refresh"></i> Check again</button>
             </div>
         </div>
         <div class="panel-body">
@@ -22,7 +22,7 @@
 
     <div class="panel panel-block">
         <div class="panel-heading">
-            <h1 class="panel-title"><i class="fa fa-cloud"></i> Storage</h1>
+            <h1 class="panel-title"><i class="ti ti-cloud"></i> Storage</h1>
         </div>
         <div class="panel-body">
             <p>
@@ -49,7 +49,7 @@
 
     <div class="panel panel-block">
         <div class="panel-heading">
-            <h1 class="panel-title"><i class="fa fa-user-shield"></i> Who can use the gallery</h1>
+            <h1 class="panel-title"><i class="ti ti-user-shield"></i> Who can use the gallery</h1>
         </div>
         <div class="panel-body">
             <p>
@@ -87,7 +87,9 @@
 .pgp-setup-checks { list-style: none; margin: 0; padding: 0; }
 .pgp-setup-checks li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(128,128,128,.15); }
 .pgp-setup-checks li:last-child { border-bottom: 0; }
-.pgp-setup-checks .fa { width: 18px; margin-top: 3px; text-align: center; }
+.pgp-spin { display: inline-block; animation: pgp-spin 1s linear infinite; }
+@keyframes pgp-spin { to { transform: rotate(360deg); } }
+.pgp-setup-checks .ti { width: 18px; margin-top: 3px; text-align: center; }
 .pgp-setup-checks .pgp-setup-detail { display: block; font-size: 12px; opacity: .75; }
 .pgp-setup-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .pgp-setup-row .form-control { flex: 1 1 240px; max-width: 360px; }
@@ -144,11 +146,11 @@
     /* ---------- Checklist ---------- */
 
     function check(status, title, detail) {
-        var icon = status === 'ok' ? 'fa-check-circle text-success'
-            : status === 'warn' ? 'fa-exclamation-triangle text-warning'
-            : status === 'info' ? 'fa-info-circle text-info'
-            : 'fa-times-circle text-danger';
-        return '<li><i class="fa ' + icon + '"></i><span>' + title +
+        var icon = status === 'ok' ? 'ti-circle-check text-success'
+            : status === 'warn' ? 'ti-alert-triangle text-warning'
+            : status === 'info' ? 'ti-info-circle text-info'
+            : 'ti-circle-x text-danger';
+        return '<li><i class="ti ' + icon + '"></i><span>' + title +
             (detail ? '<span class="pgp-setup-detail">' + detail + '</span>' : '') + '</span></li>';
     }
 
@@ -271,13 +273,13 @@
         var out = el('pgp-setup-storage-result');
         var buttons = [el('pgp-setup-test'), el('pgp-setup-save-storage')];
         buttons.forEach(function (b) { b.disabled = true; });
-        out.innerHTML = '<div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Testing…</div>';
+        out.innerHTML = '<div class="text-muted"><i class="ti ti-loader-2 pgp-spin"></i> Testing…</div>';
 
         request('POST', 'Storage', { Container: container, Save: save })
             .then(function (r) {
                 lastTest = { Passed: r.Passed, Message: r.Message, when: new Date().toLocaleTimeString() };
                 var steps = (r.Steps || []).map(function (s) {
-                    return '<li>' + (s.Passed ? '<i class="fa fa-check text-success"></i> ' : '<i class="fa fa-times text-danger"></i> ') +
+                    return '<li>' + (s.Passed ? '<i class="ti ti-check text-success"></i> ' : '<i class="ti ti-x text-danger"></i> ') +
                         esc(s.FileType) + ' → ' + esc(s.Container) + '/' + esc(s.Folder || '') + ': ' + esc(s.Message) + '</li>';
                 }).join('');
                 out.innerHTML = '<div class="alert ' + (r.Passed ? 'alert-success' : 'alert-danger') + '">' + esc(r.Message) +
@@ -355,10 +357,10 @@
     el('pgp-setup-save-roles').addEventListener('click', function () {
         var button = this, out = el('pgp-setup-roles-result');
         button.disabled = true;
-        out.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving…';
+        out.innerHTML = '<i class="ti ti-loader-2 pgp-spin"></i> Saving…';
         request('POST', 'Roles', { Browse: state.browse, Upload: state.upload })
             .then(function (r) {
-                out.innerHTML = '<span class="text-success"><i class="fa fa-check"></i> Saved.</span> ' +
+                out.innerHTML = '<span class="text-success"><i class="ti ti-check"></i> Saved.</span> ' +
                     (r.Missing && r.Missing.length ? '<span class="text-warning">Not found: ' + esc(r.Missing.join(', ')) + '.</span>' : '');
                 return load(true);
             })

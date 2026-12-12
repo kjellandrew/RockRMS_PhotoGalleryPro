@@ -1,13 +1,10 @@
 {%- comment -%}
     Photo Download page (HTML Content block, route photo-download/{PhotoGuid}; migration 7).
-    Shows the photo and one button per size it can offer. Each button goes to the plugin's
-    Download action, which logs the download as a Rock interaction and then hands the file to
-    GetFile.ashx / GetImage.ashx. Page View security (staff roles) decides who gets here.
-    Sizes: Thumb (processed thumbnail), Medium (1920 px long edge, when the original is larger),
-    Large (the 3840 px mid-res, when one was made), Original (always).
+    Shows the photo and one button per size it can offer (download-sizes.lava, shared with the
+    gallery's download dialog). Page View security (staff roles) decides who gets here; the
+    gallery's "Copy page link" gives out this page's address.
 {%- endcomment -%}
 {%- assign photoGuid = PageParameter.PhotoGuid | Default:PageParameter.guid | Remove:"'" | Trim | Default:'' -%}
-{%- assign mediumEdge = 1920 -%}
 
 {%- sql guid:'x{{ photoGuid }}' -%}
 DECLARE @FileGuid uniqueidentifier = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier);
@@ -55,11 +52,8 @@ WHERE bf.Guid = @FileGuid
   AND bf.IsTemporary = 0;
 {%- endsql -%}
 {%- assign photo = results | First -%}
-{%- assign longEdge = photo.LongEdge | AsInteger | Default:0 -%}
 {%- assign thumbGuid = photo.ThumbGuid | Default:'' -%}
 {%- assign midGuid = photo.MidGuid | Default:'' -%}
-{%- assign downloadUrl = '/api/dev_uplands/PhotoGalleryPro/Download?guid=' | Append:photo.Guid | Append:'&size=' -%}
-{%- assign baseName = photo.FileName | Default:'photo' | RegExReplace:'[.][^.]*$','' -%}
 
 {%- comment -%} Markup {%- endcomment -%}
 <div class="pgp-dl">
@@ -72,46 +66,21 @@ WHERE bf.Guid = @FileGuid
         {%- assign previewVersion = photo.MidVersion | Default:photo.ThumbVersion -%}
         <img src="/GetImage.ashx?guid={{ previewGuid }}&w=1200&v={{ previewVersion }}" alt="{{ photo.Description | Default:photo.FileName | Escape }}">
         {%- else -%}
-        <div class="pgp-dl-pending"><i class="fa fa-spinner"></i> This photo is still being processed. The original can be downloaded now; other sizes appear once it's done.</div>
+        <div class="pgp-dl-pending"><i class="ti ti-loader-2"></i> This photo is still being processed. The original can be downloaded now; other sizes appear once it's done.</div>
         {%- endif -%}
     </div>
 
     <div class="pgp-dl-info">
         <h1 class="pgp-dl-title">{{ photo.FileName | Escape }}</h1>
         {%- if photo.Description != empty and photo.Description != null -%}<p class="pgp-dl-desc">{{ photo.Description | Escape }}</p>{%- endif -%}
-        {%- if photo.EventNames != empty and photo.EventNames != null -%}<p class="pgp-dl-events"><i class="fa fa-calendar-alt"></i> {{ photo.EventNames | Escape }}</p>{%- endif -%}
+        {%- if photo.EventNames != empty and photo.EventNames != null -%}<p class="pgp-dl-events"><i class="ti ti-calendar-event"></i> {{ photo.EventNames | Escape }}</p>{%- endif -%}
 
         <h2 class="pgp-dl-heading">Download</h2>
-        <div class="pgp-dl-sizes">
-            {%- if thumbGuid != '' -%}
-            <a class="pgp-dl-size" href="{{ downloadUrl }}thumb" download="{{ baseName | Escape }}_thumb.jpg">
-                <span class="pgp-dl-size-name">Thumb</span>
-                <span class="pgp-dl-size-meta">{{ photo.ThumbWidth }} × {{ photo.ThumbHeight }} · {{ photo.ThumbSize | DividedBy:1024,0 }} KB</span>
-                <i class="fa fa-download"></i>
-            </a>
-            {%- endif -%}
-            {%- if thumbGuid != '' and longEdge > mediumEdge -%}
-            {%- assign mediumWidth = photo.Width | Times:mediumEdge | DividedBy:longEdge,0 -%}
-            {%- assign mediumHeight = photo.Height | Times:mediumEdge | DividedBy:longEdge,0 -%}
-            <a class="pgp-dl-size" href="{{ downloadUrl }}medium" download="{{ baseName | Escape }}_{{ mediumEdge }}.jpg">
-                <span class="pgp-dl-size-name">Medium</span>
-                <span class="pgp-dl-size-meta">{{ mediumWidth }} × {{ mediumHeight }} · for web and screens</span>
-                <i class="fa fa-download"></i>
-            </a>
-            {%- endif -%}
-            {%- if midGuid != '' -%}
-            <a class="pgp-dl-size" href="{{ downloadUrl }}large" download="{{ baseName | Escape }}_large.jpg">
-                <span class="pgp-dl-size-name">Large</span>
-                <span class="pgp-dl-size-meta">{{ photo.MidWidth }} × {{ photo.MidHeight }} · {{ photo.MidSize | DividedBy:1048576,1 }} MB</span>
-                <i class="fa fa-download"></i>
-            </a>
-            {%- endif -%}
-            <a class="pgp-dl-size" href="{{ downloadUrl }}original" download="{{ photo.FileName | Escape }}">
-                <span class="pgp-dl-size-name">Original</span>
-                <span class="pgp-dl-size-meta">{{ photo.Width }} × {{ photo.Height }} · {{ photo.FileSize | DividedBy:1048576,1 }} MB · for print</span>
-                <i class="fa fa-download"></i>
-            </a>
-        </div>
+        {%- assign dlGuid = photo.Guid -%}{%- assign dlFileName = photo.FileName -%}
+        {%- assign dlWidth = photo.Width -%}{%- assign dlHeight = photo.Height -%}{%- assign dlFileSize = photo.FileSize -%}
+        {%- assign dlThumbGuid = thumbGuid -%}{%- assign dlThumbWidth = photo.ThumbWidth -%}{%- assign dlThumbHeight = photo.ThumbHeight -%}{%- assign dlThumbSize = photo.ThumbSize -%}
+        {%- assign dlMidGuid = midGuid -%}{%- assign dlMidWidth = photo.MidWidth -%}{%- assign dlMidHeight = photo.MidHeight -%}{%- assign dlMidSize = photo.MidSize -%}
+        {% include '~/Plugins/dev_uplands/PhotoGalleryPro/download-sizes.lava' %}
         <p class="pgp-dl-note">Downloads are logged with your name.</p>
     </div>
 {%- endif -%}
@@ -137,6 +106,6 @@ WHERE bf.Guid = @FileGuid
 .pgp-dl-size:hover { border-color: var(--color-primary, #ee7725); }
 .pgp-dl-size-name { font-weight: 600; }
 .pgp-dl-size-meta { font-size: 13px; opacity: .8; }
-.pgp-dl-size .fa { color: var(--color-primary, #ee7725); }
+.pgp-dl-size .ti { color: var(--color-primary, #ee7725); }
 .pgp-dl-note { margin-top: 12px; font-size: 12px; opacity: .7; }
 {% endstylesheet %}

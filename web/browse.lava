@@ -316,9 +316,9 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
     {%- if ready -%}
     <img src="/GetImage.ashx?guid={{ thumbGuid }}&w={{ stripWidth }}&v={{ row.ThumbVersion }}" alt="" loading="lazy">
     {%- elsif row.Status == 'Failed' -%}
-    <span class="pgp-pending is-failed" title="Processing failed: {{ row.StatusError | Escape }}"><i class="fa fa-exclamation-triangle"></i></span>
+    <span class="pgp-pending is-failed" title="Processing failed: {{ row.StatusError | Escape }}"><i class="ti ti-alert-triangle"></i></span>
     {%- else -%}
-    <span class="pgp-pending" title="Processing"><i class="fa fa-spinner fa-spin"></i></span>
+    <span class="pgp-pending" title="Processing"><i class="ti ti-loader-2 pgp-spin"></i></span>
     {%- endif -%}
     {%- if longEdge > 0 -%}
     {%- if longEdge <= lowResMaxEdge -%}<span class="pgp-res is-low" title="Low res · {{ longEdge }} px"></span>
@@ -332,8 +332,8 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 </button>
 {%- comment -%} Build URL lives on the stage and in the details panel, not on thumbnails {%- endcomment -%}
 {%- if row.Status == 'Failed' -%}
-<button type="button" class="pgp-tile-url pgp-retry" title="Retry processing" aria-label="Retry processing {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}"><i class="fa fa-redo"></i></button>
-<button type="button" class="pgp-tile-url pgp-tile-delete" title="Delete" aria-label="Delete {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}" data-name="{{ row.FileName | Escape }}"><i class="fa fa-trash"></i></button>
+<button type="button" class="pgp-tile-url pgp-retry" title="Retry processing" aria-label="Retry processing {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}"><i class="ti ti-refresh"></i></button>
+<button type="button" class="pgp-tile-url pgp-tile-delete" title="Delete" aria-label="Delete {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}" data-name="{{ row.FileName | Escape }}"><i class="ti ti-trash"></i></button>
 {%- endif -%}
 </div>
 {%- endfor -%}
@@ -347,7 +347,7 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 <div class="pgp-film">
     <div class="pgp-stage{% if firstThumb == '' %} is-pending{% endif %}" id="pgp-stage">
         <img id="pgp-stage-img" src="{% if firstThumb != '' %}/GetImage.ashx?guid={{ firstImage }}&w={{ previewWidth }}&v={{ firstVersion }}{% endif %}" alt="">
-        <div class="pgp-stage-pending"><i class="fa fa-spinner fa-spin"></i> Processing…</div>
+        <div class="pgp-stage-pending"><i class="ti ti-loader-2 pgp-spin"></i> Processing…</div>
         <div class="pgp-stage-caption">
             <span class="pgp-stage-name" id="pgp-stage-caption">{{ firstRow.FileName | Escape }}</span>
             <span class="pgp-stage-rating" id="pgp-stage-rating" title="Rate this image (keys 0–5)">
@@ -358,8 +358,8 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
             </span>
         </div>
         <div class="pgp-stage-tools">
-            <button type="button" class="pgp-stage-btn pgp-url-open" title="Build an image URL"><i class="fa fa-link"></i> Build URL</button>
-            <button type="button" class="pgp-stage-btn pgp-details-toggle" aria-pressed="false" title="Show or hide details"><i class="fa fa-info-circle"></i> Details</button>
+            <button type="button" class="pgp-stage-btn pgp-url-open" title="Build an image URL"><i class="ti ti-link"></i> Build URL</button>
+            <button type="button" class="pgp-stage-btn pgp-details-toggle" aria-pressed="false" title="Show or hide details"><i class="ti ti-info-circle"></i> Details</button>
         </div>
         {%- comment -%}
             Linked event (top left): the most recent occurrence's event name, "+n" for more.
@@ -368,9 +368,9 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
         {%- assign firstEvents = firstRow.EventCount | AsInteger | Default:0 -%}
         <button type="button" class="pgp-event-pill{% if firstEvents == 0 %} is-empty{% endif %}" id="pgp-stage-event"
                 data-event-guid="{{ firstRow.EventGuid }}" data-event-label="{{ firstRow.EventName | Escape }} · {{ firstRow.EventDate }}"
-                title="Show all photos from this event{% if firstEvents > 1 %} (also linked: {{ firstRow.EventNames | Escape }}){% endif %}"><i class="fa fa-calendar-alt"></i><span class="pgp-event-pill-name">{{ firstRow.EventName | Escape }}</span><span class="pgp-event-pill-more">{% if firstEvents > 1 %}+{{ firstEvents | Minus:1 }}{% endif %}</span></button>
-        <button type="button" class="pgp-stage-nav is-prev" data-step="prev" aria-label="Previous image" disabled><i class="fa fa-chevron-left"></i></button>
-        <button type="button" class="pgp-stage-nav is-next" data-step="next" aria-label="Next image"{% if rowCount < 2 %} disabled{% endif %}><i class="fa fa-chevron-right"></i></button>
+                title="Show all photos from this event{% if firstEvents > 1 %} (also linked: {{ firstRow.EventNames | Escape }}){% endif %}"><i class="ti ti-calendar-event"></i><span class="pgp-event-pill-name">{{ firstRow.EventName | Escape }}</span><span class="pgp-event-pill-more">{% if firstEvents > 1 %}+{{ firstEvents | Minus:1 }}{% endif %}</span></button>
+        <button type="button" class="pgp-stage-nav is-prev" data-step="prev" aria-label="Previous image" disabled><i class="ti ti-chevron-left"></i></button>
+        <button type="button" class="pgp-stage-nav is-next" data-step="next" aria-label="Next image"{% if rowCount < 2 %} disabled{% endif %}><i class="ti ti-chevron-right"></i></button>
     </div>
     <div class="pgp-strip" id="pgp-strip">
         {{ thumbs }}
@@ -403,15 +403,15 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
              loading="lazy"
              {%- if row.Width and row.Height %} width="{{ row.Width }}" height="{{ row.Height }}"{% endif %}>
         {%- elsif row.Status == 'Failed' -%}
-        <span class="pgp-pending is-failed"><span><i class="fa fa-exclamation-triangle"></i> Processing failed</span><small>{{ row.StatusError | Escape }}</small></span>
+        <span class="pgp-pending is-failed"><span><i class="ti ti-alert-triangle"></i> Processing failed</span><small>{{ row.StatusError | Escape }}</small></span>
         {%- else -%}
-        <span class="pgp-pending"><span><i class="fa fa-spinner fa-spin"></i> Processing…</span></span>
+        <span class="pgp-pending"><span><i class="ti ti-loader-2 pgp-spin"></i> Processing…</span></span>
         {%- endif -%}
         {%- if stars == 0 -%}<span class="pgp-rating is-none" title="No rating">&#8856;</span>
         {%- else -%}<span class="pgp-rating" title="{{ stars }} of 5 stars">{% for i in (1..5) %}<i{% if i <= stars %} class="is-on"{% endif %}>&#9733;</i>{% endfor %}</span>
         {%- endif -%}
         {%- assign eventCount = row.EventCount | AsInteger | Default:0 -%}
-        {%- if eventCount > 0 -%}<span class="pgp-event-icon" title="{{ row.EventNames | Escape }}"><i class="fa fa-calendar-alt"></i></span>{%- endif -%}
+        {%- if eventCount > 0 -%}<span class="pgp-event-icon" title="{{ row.EventNames | Escape }}"><i class="ti ti-calendar-event"></i></span>{%- endif -%}
     </span>
     {%- if longEdge > 0 -%}
     {%- if longEdge <= lowResMaxEdge -%}<span class="pgp-res is-low" title="Low res · {{ longEdge }} px"></span>
@@ -420,14 +420,14 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
     {%- endif -%}
     {%- endif -%}
     <span class="pgp-card-name">{{ row.FileName | Escape }}</span>
-    {%- if deleted -%}<span class="pgp-card-deleted"><i class="fa fa-trash"></i> Deleted {{ row.ModifiedDateTime | Date:'MMM d, h:mm tt' }}</span>{%- endif -%}
+    {%- if deleted -%}<span class="pgp-card-deleted"><i class="ti ti-trash"></i> Deleted {{ row.ModifiedDateTime | Date:'MMM d, h:mm tt' }}</span>{%- endif -%}
 </button>
 {%- comment -%} Multi-select for the batch panel (content.lava); not in the deleted view {%- endcomment -%}
-{%- unless deleted -%}<button type="button" class="pgp-select" data-guid="{{ row.Guid }}" title="Select (Shift-click selects a range)" aria-label="Select {{ row.FileName | Escape }}"><i class="fa fa-check"></i></button>{%- endunless -%}
+{%- unless deleted -%}<button type="button" class="pgp-select" data-guid="{{ row.Guid }}" title="Select (Shift-click selects a range)" aria-label="Select {{ row.FileName | Escape }}"><i class="ti ti-check"></i></button>{%- endunless -%}
 {%- comment -%} Build URL lives in the details panel, not on tiles {%- endcomment -%}
 {%- if row.Status == 'Failed' and deleted == false -%}
-<button type="button" class="pgp-tile-url pgp-retry" title="Retry processing" aria-label="Retry processing {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}"><i class="fa fa-redo"></i></button>
-<button type="button" class="pgp-tile-url pgp-tile-delete" title="Delete" aria-label="Delete {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}" data-name="{{ row.FileName | Escape }}"><i class="fa fa-trash"></i></button>
+<button type="button" class="pgp-tile-url pgp-retry" title="Retry processing" aria-label="Retry processing {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}"><i class="ti ti-refresh"></i></button>
+<button type="button" class="pgp-tile-url pgp-tile-delete" title="Delete" aria-label="Delete {{ row.FileName | Escape }}" data-guid="{{ row.Guid }}" data-name="{{ row.FileName | Escape }}"><i class="ti ti-trash"></i></button>
 {%- endif -%}
 </div>
 {%- endfor -%}

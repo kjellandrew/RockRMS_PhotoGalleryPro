@@ -165,7 +165,7 @@ WHERE NOT EXISTS (
 {%- if fileRowCount != 1 -%}
 <div class="alert alert-warning">Image not found.</div>
 {%- elsif saveSuccess -%}
-<div class="pgp-saved"><i class="fa fa-check"></i> Saved</div>
+<div class="pgp-saved"><i class="ti ti-check"></i> Saved</div>
 {%- if newKeywordsIn != '' -%}
 <div hx-get="^/photo-gallery-pro/detail?guid={{ fileGuid }}&saved=1" hx-trigger="load" hx-target="#pgp-detail"></div>
 {%- endif -%}

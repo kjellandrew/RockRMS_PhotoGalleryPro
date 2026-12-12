@@ -180,7 +180,7 @@
                 '<select class="form-control input-sm" data-pk="sort" aria-label="Sort">' +
                     '<option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">Name</option>' +
                 '</select>' +
-                (GALLERY_URL ? '<a class="pgp-pk-link" href="' + escapeHtml(GALLERY_URL) + '" target="_blank" rel="noopener"><i class="fa fa-external-link"></i> Open gallery</a>' : '') +
+                (GALLERY_URL ? '<a class="pgp-pk-link" href="' + escapeHtml(GALLERY_URL) + '" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> Open gallery</a>' : '') +
                 '<button type="button" class="pgp-pk-close" data-pk="close" aria-label="Close">&times;</button>' +
             '</div>' +
             '<div class="pgp-pk-body" data-pk="body">' +

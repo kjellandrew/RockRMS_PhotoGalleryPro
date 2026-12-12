@@ -63,8 +63,8 @@
                  hx-trigger="change"
                  hx-target="#pgp-grid"
                  hx-include="#pgp-filters">
-                <label class="btn btn-default"><input type="radio" name="view" value="grid" checked> <i class="fa fa-th"></i> Grid</label>
-                <label class="btn btn-default"><input type="radio" name="view" value="filmstrip"> <i class="fa fa-film"></i> Filmstrip</label>
+                <label class="btn btn-default"><input type="radio" name="view" value="grid" checked> <i class="ti ti-layout-grid"></i> Grid</label>
+                <label class="btn btn-default"><input type="radio" name="view" value="filmstrip"> <i class="ti ti-movie"></i> Filmstrip</label>
             </div>
             <label class="btn btn-default pgp-toggle" title="Deleted images can be recovered until Rock's cleanup job removes them, about a day after deletion">
                 <input type="checkbox" name="deleted" value="1" class="pgp-deleted-input"
@@ -72,19 +72,19 @@
                        hx-trigger="change"
                        hx-target="#pgp-grid"
                        hx-include="#pgp-filters">
-                <i class="fa fa-trash"></i> Recover
+                <i class="ti ti-trash"></i> Recover
             </label>
             {%- comment -%} Event filter: set by the filmstrip's event pill, cleared with the chip's × {%- endcomment -%}
             <input type="hidden" name="event" id="pgp-event-filter" value="">
             <span class="pgp-event-chip" id="pgp-event-chip">
-                <i class="fa fa-calendar-alt"></i>
+                <i class="ti ti-calendar-event"></i>
                 <span class="pgp-event-chip-name" id="pgp-event-chip-name"></span>
                 <button type="button" class="pgp-event-chip-clear" aria-label="Show all photos" title="Show all photos">&times;</button>
             </span>
             <span id="pgp-count" class="pgp-count"></span>
         </div>
         <label class="btn btn-primary pgp-upload-btn" for="pgp-file-input">
-            <i class="fa fa-upload"></i> Upload
+            <i class="ti ti-upload"></i> Upload
         </label>
         <input type="file" id="pgp-file-input" class="pgp-file-input" accept="image/jpeg,image/png,image/gif,image/tiff,image/bmp,image/webp,.jpg,.jpeg,.png,.gif,.tif,.tiff,.bmp,.webp" multiple>
     </div>
@@ -94,7 +94,7 @@
         <div class="pgp-queue-head">
             <span class="pgp-queue-title" id="pgp-queue-title">Uploading…</span>
             <progress id="pgp-queue-total" max="100" value="0"></progress>
-            <button type="button" class="pgp-queue-btn pgp-queue-toggle" aria-expanded="true" title="Show or hide the file list"><i class="fa fa-chevron-down"></i></button>
+            <button type="button" class="pgp-queue-btn pgp-queue-toggle" aria-expanded="true" title="Show or hide the file list"><i class="ti ti-chevron-down"></i></button>
             <button type="button" class="pgp-queue-btn pgp-queue-close" title="Close" disabled>&times;</button>
         </div>
         <div class="pgp-queue-list" id="pgp-queue-list"></div>
@@ -219,7 +219,7 @@
                             <div class="pgp-url-preview"><img id="pgp-url-preview" alt="Preview"></div>
                             <div class="pgp-url-size">
                                 <span id="pgp-url-size"></span>
-                                <a id="pgp-url-open-link" href="#" target="_blank" rel="noopener"><i class="fa fa-external-link"></i> Open</a>
+                                <a id="pgp-url-open-link" href="#" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> Open</a>
                             </div>
                         </div>
                     </div>
@@ -878,7 +878,7 @@
             var html = '';
             selected.slice(0, 12).forEach(function (g) {
                 var img = grid.querySelector('.pgp-card[data-guid="' + g + '"] img');
-                html += img ? '<img src="' + img.getAttribute('src') + '" alt="">' : '<span class="pgp-batch-thumb-pending"><i class="fa fa-image"></i></span>';
+                html += img ? '<img src="' + img.getAttribute('src') + '" alt="">' : '<span class="pgp-batch-thumb-pending"><i class="ti ti-photo"></i></span>';
             });
             if (selected.length > 12) { html += '<span class="pgp-batch-more">+' + (selected.length - 12) + '</span>'; }
             strip.innerHTML = html;
@@ -918,7 +918,7 @@
         var html =
             '<p><strong>Delete ' + what + '?</strong></p>' +
             '<div class="alert alert-danger" style="margin-bottom: 12px;">' +
-                '<strong><i class="fa fa-exclamation-triangle"></i> Anything that uses ' + (guids.length === 1 ? 'this photo' : 'these photos') + ' will break.</strong><br>' +
+                '<strong><i class="ti ti-alert-triangle"></i> Anything that uses ' + (guids.length === 1 ? 'this photo' : 'these photos') + ' will break.</strong><br>' +
                 'Pages, content channel items, Lava shortcodes and image links that use ' + (guids.length === 1 ? 'its' : 'their') +
                 ' GUIDs or URLs (including the copies placed with Insert from Gallery) will show a broken image once Rock’s cleanup job removes the files, about a day from now. ' +
                 'The gallery can’t tell where a photo is used: check before you delete.' +
@@ -933,7 +933,7 @@
             message: html,
             buttons: {
                 cancel: { label: 'Cancel', className: 'btn-default' },
-                del: { label: '<i class="fa fa-trash"></i> Delete ' + what, className: 'btn-danger', callback: run }
+                del: { label: '<i class="ti ti-trash"></i> Delete ' + what, className: 'btn-danger', callback: run }
             }
         });
     });
@@ -967,7 +967,7 @@
         bootbox.dialog({
             message: message,
             buttons: {
-                undo: { label: '<i class="fa fa-undo"></i> Undo', className: 'btn-default', callback: function () { undoBatchDelete(guids); } },
+                undo: { label: '<i class="ti ti-arrow-back-up"></i> Undo', className: 'btn-default', callback: function () { undoBatchDelete(guids); } },
                 ok: { label: 'OK', className: 'btn-primary' }
             }
         });
@@ -1193,7 +1193,7 @@
             message: message,
             buttons: {
                 undo: {
-                    label: '<i class="fa fa-undo"></i> Undo',
+                    label: '<i class="ti ti-arrow-back-up"></i> Undo',
                     className: 'btn-default',
                     callback: function () { undoDelete(guid); }
                 },
@@ -1204,6 +1204,47 @@
             }
         });
     }
+
+    /* Download: a dialog with the sizes (the panel's <template>), so staff stay in the gallery.
+       "Copy page link" copies the staff download page's address for sharing. */
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest('.pgp-detail-download');
+        if (!button) { return; }
+        var panel = button.closest('.pgp-detail-panel');
+        var template = panel && panel.querySelector('.pgp-dl-template');
+        var link = button.dataset.link;
+        if (!template || !window.bootbox) { window.open(link, '_blank', 'noopener'); return; }
+        var dialog = bootbox.dialog({
+            title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
+            message: '<div class="pgp-dl-modal">' + template.innerHTML + '</div>',
+            onEscape: true,
+            backdrop: true,
+            buttons: {
+                copy: {
+                    label: '<i class="ti ti-link"></i> Copy page link',
+                    className: 'btn-default pull-left',
+                    callback: function () {
+                        var copyButton = dialog.find('[data-bb-handler="copy"]');
+                        navigator.clipboard.writeText(link).then(function () {
+                            copyButton.html('<i class="ti ti-check"></i> Link copied');
+                        });
+                        return false;
+                    }
+                },
+                done: { label: 'Done', className: 'btn-primary' }
+            }
+        });
+        /* A size was picked: mark it while the browser starts the download */
+        dialog.on('click', '.pgp-dl-size', function () {
+            var size = this;
+            size.classList.add('is-started');
+            size.querySelector('.ti').className = 'ti ti-check';
+            setTimeout(function () {
+                size.classList.remove('is-started');
+                size.querySelector('.ti').className = 'ti ti-download';
+            }, 3000);
+        });
+    });
 
     /* Undo = recover, then bring the image back into view with its details open */
     function undoDelete(guid) {
@@ -1717,10 +1758,44 @@
     color: var(--color-interface-strong, #3d444d);
     padding: 12px;
 }
-.pgp-detail-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
-.pgp-detail-name { flex: 1 1 auto; word-break: break-all; color: var(--color-interface-strongest, #0a0a0a); }
-.pgp-close { border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
-.pgp-detail-download { flex: 0 0 auto; padding: 3px 10px; }
+/* Header: stays at the top while the panel (#pgp-detail scrolls) moves under it */
+.pgp-detail-head {
+    position: sticky; top: 0; z-index: 3;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: -12px -12px 10px; padding: 10px 12px;
+    background: var(--color-interface-softest, #fff);
+    border-bottom: 1px solid var(--color-interface-soft, #d9d9e3);
+    border-radius: 6px 6px 0 0;
+}
+.pgp-detail-name { flex: 1 1 0; min-width: 0; word-break: break-all; color: var(--color-interface-strongest, #0a0a0a); }
+.pgp-detail-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.pgp-icon-btn { position: relative; padding: 3px 9px; line-height: 1.4; }
+.pgp-icon-btn .ti { font-size: 16px; vertical-align: -2px; }
+.pgp-close { border: 0; background: none; color: inherit; padding: 2px; font-size: 20px; line-height: 1; cursor: pointer; }
+.pgp-detail-status { flex: 1 0 100%; }
+.pgp-detail-status:empty { display: none; }
+.pgp-detail-status .alert, .pgp-detail-status .pgp-saved { margin: 0; }
+/* Unsaved changes: a dot on the Save icon */
+.pgp-detail-panel:has(.pgp-edit[data-dirty="1"]) .pgp-save::after {
+    content: ''; position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--color-warning-strong, #f0ad4e); border: 2px solid var(--color-interface-softest, #fff);
+}
+/* Download dialog (sizes from download-sizes.lava) */
+.pgp-dl-sizes { display: flex; flex-direction: column; gap: 8px; }
+.pgp-dl-size {
+    display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 12px;
+    padding: 12px 14px; border-radius: 6px; text-decoration: none !important;
+    color: var(--color-interface-strong, #3d444d);
+    border: 1px solid var(--color-interface-soft, #d9d9e3);
+    background: var(--color-interface-softest, #fff);
+}
+.pgp-dl-size:hover { border-color: var(--color-primary, #ee7725); }
+.pgp-dl-size-name { font-weight: 600; }
+.pgp-dl-size-meta { font-size: 13px; opacity: .8; }
+.pgp-dl-size .ti { font-size: 18px; color: var(--color-primary, #ee7725); }
+.pgp-dl-size.is-started .ti { color: var(--color-success-strong, #3c763d); }
+.pgp-dl-note { margin: 10px 0 0; font-size: 13px; opacity: .8; }
+.pgp-dl-modal .pgp-dl-note:first-child { margin: 0 0 10px; }
 /* Details rollup */
 .pgp-meta-wrap { margin: 8px 0 12px; font-size: 13px; }
 .pgp-meta-wrap > summary { cursor: pointer; width: max-content; opacity: .8; list-style: none; }
@@ -1761,6 +1836,10 @@
     animation: pgp-fade 3s ease forwards;
 }
 @keyframes pgp-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Tabler has no spin helper */
+.pgp-spin { display: inline-block; animation: pgp-spin 1s linear infinite; }
+@keyframes pgp-spin { to { transform: rotate(360deg); } }
 
 /* Save button states */
 .pgp-save .pgp-save-busy { display: none; }

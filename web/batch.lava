@@ -239,7 +239,7 @@ SELECT @Changed AS Changed;
     {%- if savedCount > 0 %}<br>{{ savedCount }} saved.{% endif -%}
 </div>
 {%- else -%}
-<div class="pgp-saved" data-pgp-batch-done><i class="fa fa-check"></i>
+<div class="pgp-saved" data-pgp-batch-done><i class="ti ti-check"></i>
     {%- if savedCount == 0 and eventRows == 0 %} No changes needed
     {%- else %} Done{% if savedCount > 0 %} · {{ savedCount }} photo{% if savedCount != 1 %}s{% endif %} updated{% endif %}{% if eventRows > 0 %} · {{ eventRows }} event link{% if eventRows != 1 %}s{% endif %} {% if mode == 'add' %}added{% else %}removed{% endif %}{% endif %}
     {%- endif -%}
@@ -291,7 +291,7 @@ ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockN
     <div class="pgp-batch-thumbs">
         {%- for photo in photos limit:12 -%}
         {%- if photo.ThumbGuid != '' -%}<img src="/GetImage.ashx?guid={{ photo.ThumbGuid }}&w=96&v={{ photo.ThumbVersion }}" alt="" title="{{ photo.FileName | Escape }}">
-        {%- else -%}<span class="pgp-batch-thumb-pending" title="{{ photo.FileName | Escape }}"><i class="fa fa-spinner fa-spin"></i></span>{%- endif -%}
+        {%- else -%}<span class="pgp-batch-thumb-pending" title="{{ photo.FileName | Escape }}"><i class="ti ti-loader-2 pgp-spin"></i></span>{%- endif -%}
         {%- endfor -%}
         {%- if photoCount > 12 -%}<span class="pgp-batch-more">+{{ photoCount | Minus:12 }}</span>{%- endif -%}
     </div>
@@ -302,8 +302,8 @@ ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockN
 
         <div class="form-group">
             <div class="btn-group btn-group-justified pgp-batch-mode" data-toggle="buttons" role="group" aria-label="Add or remove">
-                <label class="btn btn-default active"><input type="radio" name="mode" value="add" checked> <i class="fa fa-plus"></i> Add</label>
-                <label class="btn btn-default"><input type="radio" name="mode" value="remove"> <i class="fa fa-minus"></i> Remove</label>
+                <label class="btn btn-default active"><input type="radio" name="mode" value="add" checked> <i class="ti ti-plus"></i> Add</label>
+                <label class="btn btn-default"><input type="radio" name="mode" value="remove"> <i class="ti ti-minus"></i> Remove</label>
             </div>
             <small class="pgp-batch-hint">Adds the choices below to every selected photo, or removes them. Anything you don't choose stays as it is.</small>
         </div>
@@ -353,14 +353,14 @@ ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockN
                 hx-on::before-request="this.classList.add('is-busy'); this.disabled = true;"
                 hx-on::after-request="this.classList.remove('is-busy'); this.disabled = false;">
             <span class="pgp-save-label">Apply to <span class="pgp-batch-count">{{ photoCount }}</span> photo<span class="pgp-batch-plural">{% if photoCount != 1 %}s{% endif %}</span></span>
-            <span class="pgp-save-busy"><i class="fa fa-spinner fa-spin"></i> Applying…</span>
+            <span class="pgp-save-busy"><i class="ti ti-loader-2 pgp-spin"></i> Applying…</span>
         </button>
     </lava-form>
 
     <div class="pgp-batch-danger">
         <button type="button" class="btn btn-default btn-sm pgp-delete pgp-batch-delete">
-            <span class="pgp-delete-label"><i class="fa fa-trash"></i> Delete <span class="pgp-batch-count">{{ photoCount }}</span> photo<span class="pgp-batch-plural">{% if photoCount != 1 %}s{% endif %}</span></span>
-            <span class="pgp-delete-busy"><i class="fa fa-spinner fa-spin"></i> Deleting…</span>
+            <span class="pgp-delete-label"><i class="ti ti-trash"></i> Delete <span class="pgp-batch-count">{{ photoCount }}</span> photo<span class="pgp-batch-plural">{% if photoCount != 1 %}s{% endif %}</span></span>
+            <span class="pgp-delete-busy"><i class="ti ti-loader-2 pgp-spin"></i> Deleting…</span>
         </button>
     </div>
 </div>

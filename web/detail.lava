@@ -67,16 +67,16 @@ WHERE bf.Guid = @FileGuid
 </a>
 {%- elsif status == 'Failed' -%}
 <div class="pgp-detail-preview pgp-detail-pending is-failed">
-    <span><i class="fa fa-exclamation-triangle"></i> Processing failed</span>
+    <span><i class="ti ti-alert-triangle"></i> Processing failed</span>
     <small>{{ row.StatusError | Escape }}</small>
-    <button type="button" class="btn btn-default btn-xs pgp-reprocess" data-guid="{{ guid }}"><i class="fa fa-redo"></i> Retry</button>
+    <button type="button" class="btn btn-default btn-xs pgp-reprocess" data-guid="{{ guid }}"><i class="ti ti-refresh"></i> Retry</button>
 </div>
 {%- else -%}
 <div class="pgp-detail-preview pgp-detail-pending"
      hx-get="^/photo-gallery-pro/detail?guid={{ guid }}&part=preview"
      hx-trigger="every 4s"
      hx-swap="outerHTML">
-    <span><i class="fa fa-spinner fa-spin"></i> Processing…</span>
+    <span><i class="ti ti-loader-2 pgp-spin"></i> Processing…</span>
     <small>The preview appears when the thumbnail and mid-res files are ready.</small>
 </div>
 {%- endif -%}
@@ -154,18 +154,48 @@ ORDER BY CASE WHEN l.Id IS NOT NULL THEN 0
 {%- assign sizeMb = binaryfile.FileSize | DividedBy:1048576,1 -%}
 {%- capture imageUrl -%}/GetImage.ashx?guid={{ imageGuid }}{%- endcapture -%}
 
-{%- comment -%} Staff download page (migration 7); the icon in the header opens it {%- endcomment -%}
+{%- comment -%}
+    Header (sticky while the panel scrolls): name, Save, Download, close. Save posts the edit form
+    below; Download opens a dialog with the sizes (download-sizes.lava). The staff download page
+    (migration 7) shows the same sizes; its address is what "Copy page link" gives out.
+{%- endcomment -%}
 {%- assign downloadLink = 'Global' | Attribute:'InternalApplicationRoot' | RegExReplace:'/+$','' | Append:'/photo-download/' | Append:binaryfile.Guid -%}
 <div class="pgp-detail-panel" data-guid="{{ binaryfile.Guid }}">
     <div class="pgp-detail-head">
         <strong class="pgp-detail-name">{{ binaryfile.FileName | Escape }}</strong>
-        {%- unless isDeleted -%}
-        <a class="btn btn-primary btn-sm pgp-detail-download" href="{{ downloadLink }}" target="_blank" rel="noopener"
-           title="Download page (pick a size; staff can use this link; downloads are logged)" aria-label="Open the download page"><i class="fa fa-download"></i></a>
-        {%- endunless -%}
-        <button type="button" class="pgp-close" aria-label="Close"
-                onclick="this.closest('#pgp-detail').innerHTML='';">&times;</button>
+        <div class="pgp-detail-actions">
+            {%- unless isDeleted -%}
+            <button type="button" class="btn btn-primary btn-sm pgp-save pgp-icon-btn"
+                    title="Save description, events, keywords, audience and public" aria-label="Save"
+                    hx-post="^/photo-gallery-pro/update"
+                    hx-include="#pgp-detail lava-form.pgp-edit"
+                    hx-target="#pgp-status"
+                    hx-on::before-request="this.classList.add('is-busy'); this.disabled = true;"
+                    hx-on::after-request="this.classList.remove('is-busy'); this.disabled = false; var f = document.querySelector('#pgp-detail .pgp-edit'); if (f) { f.dataset.dirty = ''; }">
+                <span class="pgp-save-label"><i class="ti ti-device-floppy"></i></span>
+                <span class="pgp-save-busy"><i class="ti ti-loader-2 pgp-spin"></i></span>
+            </button>
+            <button type="button" class="btn btn-default btn-sm pgp-detail-download pgp-icon-btn"
+                    title="Download (pick a size; downloads are logged)" aria-label="Download"
+                    data-name="{{ binaryfile.FileName | Escape }}" data-link="{{ downloadLink | Escape }}"><i class="ti ti-download"></i></button>
+            {%- endunless -%}
+            <button type="button" class="pgp-close" aria-label="Close" title="Close"
+                    onclick="this.closest('#pgp-detail').innerHTML='';"><i class="ti ti-x"></i></button>
+        </div>
+        <div id="pgp-status" class="pgp-detail-status">{% if saved %}<div class="pgp-saved"><i class="ti ti-check"></i> Saved</div>{% elsif restored %}<div class="pgp-saved"><i class="ti ti-check"></i> Recovered</div>{% endif %}</div>
     </div>
+    {%- unless isDeleted -%}
+    {%- comment -%} The download dialog's sizes (content.lava shows them in a modal) {%- endcomment -%}
+    {%- assign dlGuid = binaryfile.Guid -%}{%- assign dlFileName = binaryfile.FileName -%}
+    {%- assign dlWidth = binaryfile.Width -%}{%- assign dlHeight = binaryfile.Height -%}{%- assign dlFileSize = binaryfile.FileSize -%}
+    {%- assign dlThumbGuid = thumbGuid -%}{%- assign dlThumbWidth = row.ThumbWidth -%}{%- assign dlThumbHeight = row.ThumbHeight -%}{%- assign dlThumbSize = row.ThumbSize -%}
+    {%- assign dlMidGuid = row.MidGuid -%}{%- assign dlMidWidth = row.MidWidth -%}{%- assign dlMidHeight = row.MidHeight -%}{%- assign dlMidSize = row.MidSize -%}
+    <template class="pgp-dl-template">
+        {%- unless ready -%}<p class="pgp-dl-note">This photo is still being processed. The original can be downloaded now; other sizes appear once it's done.</p>{%- endunless -%}
+        {% include '~/Plugins/dev_uplands/PhotoGalleryPro/download-sizes.lava' %}
+        <p class="pgp-dl-note">Downloads are logged with your name.</p>
+    </template>
+    {%- endunless -%}
 
     {{ preview }}
 
@@ -212,7 +242,7 @@ ORDER BY i.InteractionDateTime DESC;
 
     {%- if isDeleted -%}
     <div class="alert alert-warning pgp-deleted-note">
-        <strong><i class="fa fa-trash"></i> Deleted {{ row.ModifiedDateTime | Date:'MMM d, yyyy h:mm tt' }}.</strong>
+        <strong><i class="ti ti-trash"></i> Deleted {{ row.ModifiedDateTime | Date:'MMM d, yyyy h:mm tt' }}.</strong>
         Rock removes it permanently at the first cleanup run after {{ row.ModifiedDateTime | DateAdd:1,'d' | Date:'MMM d, h:mm tt' }}.
         Recover it to put it back with the same GUID, keywords, and audience.
     </div>
@@ -223,7 +253,7 @@ ORDER BY i.InteractionDateTime DESC;
                 hx-target="#pgp-detail"
                 hx-on::before-request="this.disabled = true;"
                 hx-on::after-request="this.disabled = false;">
-            <i class="fa fa-undo"></i> Recover
+            <i class="ti ti-arrow-back-up"></i> Recover
         </button>
     </div>
     {%- else -%}
@@ -295,16 +325,6 @@ ORDER BY i.InteractionDateTime DESC;
             </div>
         </div>
 
-        <div id="pgp-status">{% if saved %}<div class="pgp-saved"><i class="fa fa-check"></i> Saved</div>{% elsif restored %}<div class="pgp-saved"><i class="fa fa-check"></i> Recovered</div>{% endif %}</div>
-        <button type="button" class="btn btn-primary btn-sm pgp-save"
-                hx-post="^/photo-gallery-pro/update"
-                hx-include="closest lava-form"
-                hx-target="#pgp-status"
-                hx-on::before-request="this.classList.add('is-busy'); this.disabled = true;"
-                hx-on::after-request="this.classList.remove('is-busy'); this.disabled = false; this.closest('.pgp-edit').dataset.dirty = '';">
-            <span class="pgp-save-label">Save</span>
-            <span class="pgp-save-busy"><i class="fa fa-spinner fa-spin"></i> Saving…</span>
-        </button>
     </lava-form>
 
     <div class="pgp-copy">
@@ -323,7 +343,7 @@ ORDER BY i.InteractionDateTime DESC;
                     data-image="{{ imageGuid }}"
                     data-name="{{ binaryfile.FileName | Escape }}"
                     data-width="{{ binaryfile.Width }}"
-                    data-height="{{ binaryfile.Height }}"><i class="fa fa-link"></i> Build URL</button>
+                    data-height="{{ binaryfile.Height }}"><i class="ti ti-link"></i> Build URL</button>
         </div>
         {%- endif -%}
     </div>
@@ -332,7 +352,7 @@ ORDER BY i.InteractionDateTime DESC;
         {%- if ready -%}
         <button type="button" class="btn btn-link btn-sm pgp-reprocess" data-guid="{{ binaryfile.Guid }}"
                 title="Make the thumbnail and mid-res again (same GUIDs) and fill blank fields from the file's metadata">
-            <i class="fa fa-redo"></i> Reprocess
+            <i class="ti ti-refresh"></i> Reprocess
         </button>
         {%- endif -%}
         <button type="button" class="btn btn-default btn-sm pgp-delete"
@@ -342,8 +362,8 @@ ORDER BY i.InteractionDateTime DESC;
                 hx-confirm="Delete {{ binaryfile.FileName | Escape }}?&#10;&#10;Pages that use this image will show a broken image."
                 hx-on::before-request="this.classList.add('is-busy'); this.disabled = true;"
                 hx-on::after-request="this.classList.remove('is-busy'); this.disabled = false;">
-            <span class="pgp-delete-label"><i class="fa fa-trash"></i> Delete</span>
-            <span class="pgp-delete-busy"><i class="fa fa-spinner fa-spin"></i> Deleting…</span>
+            <span class="pgp-delete-label"><i class="ti ti-trash"></i> Delete</span>
+            <span class="pgp-delete-busy"><i class="ti ti-loader-2 pgp-spin"></i> Deleting…</span>
         </button>
     </div>
     {%- endif -%}
