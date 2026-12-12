@@ -8,6 +8,7 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 - Edit one photo, or select many and add or remove keywords, audience and events in one go
 - Link photos to calendar event occurrences
 - Downloads in several sizes from the gallery's download dialog or a shareable staff page, each logged as an interaction
+- Shareable links: the gallery's address keeps the search, filters, view and open photo, so a link reopens the same collection
 - Tabler icons, like Rock's own UI (Rock drops FontAwesome in v21)
 - Soft delete, one photo or a whole selection, with Undo and recovery until Rock's cleanup job purges the files
 - **Insert from Photo Gallery Pro** in Rock's HTML editor

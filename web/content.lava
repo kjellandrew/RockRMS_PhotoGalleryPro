@@ -1423,6 +1423,95 @@
             target.click();
         }
     });
+
+    /* Shareable links: the search, filters, view and open photo live in the address bar.
+       Defaults are left out so a plain gallery link stays plain. replaceState, so filtering
+       doesn't fill the Back history. */
+    var urlKeys = ['q', 'scope', 'rating', 'ratingop', 'sort', 'view', 'deleted', 'event', 'eventlabel', 'photo'];
+    var filters = document.getElementById('pgp-filters');
+    function field(name) { return filters.querySelector('[name="' + name + '"]'); }
+    function currentPhoto() {
+        var panel = detail.querySelector('.pgp-detail-panel[data-guid]');
+        if (panel) { return panel.dataset.guid.toLowerCase(); }
+        var active = document.querySelector('.pgp-thumb.is-active');
+        return active ? (active.dataset.guid || '').toLowerCase() : '';
+    }
+    function syncUrl() {
+        var params = new URLSearchParams(window.location.search);
+        urlKeys.forEach(function (key) { params.delete(key); });
+        var q = field('q').value.trim();
+        var view = filters.querySelector('[name="view"]:checked');
+        if (q) { params.set('q', q); }
+        if (field('scope').value !== 'tags') { params.set('scope', field('scope').value); }
+        if (ratingFilterValue.value !== '') {
+            params.set('rating', ratingFilterValue.value);
+            if (field('ratingop').value !== 'gte') { params.set('ratingop', field('ratingop').value); }
+        }
+        if (field('sort').value !== 'newest') { params.set('sort', field('sort').value); }
+        if (view && view.value !== 'grid') { params.set('view', view.value); }
+        if (field('deleted').checked) { params.set('deleted', '1'); }
+        if (eventFilter.value) {
+            params.set('event', eventFilter.value);
+            var label = document.getElementById('pgp-event-chip-name').textContent;
+            if (label) { params.set('eventlabel', label); }
+        }
+        var photo = currentPhoto();
+        if (photo) { params.set('photo', photo); }
+        var search = params.toString();
+        var url = window.location.pathname + (search ? '?' + search : '') + window.location.hash;
+        if (url !== window.location.pathname + window.location.search + window.location.hash) {
+            history.replaceState(history.state, '', url);
+        }
+    }
+    function setSelect(select, value) {
+        if (value && Array.prototype.some.call(select.options, function (o) { return o.value === value; })) { select.value = value; }
+    }
+
+    /* Restore. This script runs before htmx's first pass, so the grid's initial load already
+       carries these values; if htmx got there first, refresh once. */
+    (function restoreFromUrl() {
+        var params = new URLSearchParams(window.location.search);
+        if (!urlKeys.some(function (key) { return params.has(key); })) { return; }
+        field('q').value = params.get('q') || '';
+        setSelect(field('scope'), params.get('scope'));
+        setSelect(field('sort'), params.get('sort'));
+        setSelect(field('ratingop'), params.get('ratingop'));
+        var rating = params.get('rating');
+        if (rating !== null && /^[0-5]$/.test(rating)) { ratingFilterValue.value = rating; paintRatingFilter(); }
+        var view = filters.querySelector('[name="view"][value="' + (params.get('view') === 'filmstrip' ? 'filmstrip' : 'grid') + '"]');
+        if (view) { view.checked = true; }
+        field('deleted').checked = params.get('deleted') === '1';
+        var eventGuid = (params.get('event') || '').toLowerCase();
+        if (/^[0-9a-f-]{36}$/.test(eventGuid)) {
+            eventFilter.value = eventGuid;
+            document.getElementById('pgp-event-chip-name').textContent = params.get('eventlabel') || 'Event';
+            eventChip.classList.add('is-on');
+        }
+        var photo = (params.get('photo') || '').toLowerCase();
+        if (/^[0-9a-f-]{36}$/.test(photo)) {
+            if (view && view.value === 'filmstrip') { pendingGuid = photo; pendingPages = 0; }
+            else { loadDetail(photo); }
+        }
+        var gridData = grid['htmx-internal-data'];
+        if (gridData && gridData.initHash) { htmx.trigger(grid, 'pgp:refresh'); }
+    })();
+
+    /* Every filter change, event pick and paging request goes through a browse request to the grid */
+    document.body.addEventListener('htmx:beforeRequest', function (e) {
+        if (e.detail.target === grid || e.detail.elt === grid || filters.contains(e.detail.elt)) { setTimeout(syncUrl, 0); }
+    });
+    /* After the grid settles: the filmstrip has picked its stage photo (a shared one included) */
+    document.body.addEventListener('htmx:afterSettle', function (e) {
+        if (e.detail.target === grid || grid.contains(e.detail.target)) { setTimeout(syncUrl, 0); }
+    });
+    /* Opening, switching or closing the details panel, and moving along the filmstrip */
+    new MutationObserver(function () { setTimeout(syncUrl, 0); }).observe(detail, { childList: true });
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('.pgp-thumb')) { setTimeout(syncUrl, 0); }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { setTimeout(syncUrl, 0); }
+    });
 })();
 </script>
 
