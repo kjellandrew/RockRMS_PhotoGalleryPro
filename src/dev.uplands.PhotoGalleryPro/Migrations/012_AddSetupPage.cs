@@ -3,15 +3,15 @@ using Rock.Plugin;
 namespace dev.uplands.PhotoGalleryPro.Migrations
 {
     /// <summary>
-    /// "Photo Gallery Pro Setup" page under the gallery page, route photo-gallery/setup (skipped
-    /// if another page already uses it). One HTML Content block that includes setup.lava, which
+    /// The setup page: "Photo Gallery Pro" under Admin Tools > Installed Plugins, route
+    /// admin/plugins/photo-gallery-pro (skipped if another page already uses it). One HTML Content block that includes setup.lava, which
     /// calls the Setup REST actions. View: Rock Administrators; everyone else denied. Viewing this
     /// page is also what the Setup REST actions check, so granting View here grants setup.
     /// </summary>
     [MigrationNumber( 12, "1.16.0" )]
     public class AddSetupPage : Migration
     {
-        private const string Route = "photo-gallery/setup";
+        private const string Route = "admin/plugins/photo-gallery-pro";
         private const string Template = "{% include '~/Plugins/dev_uplands/PhotoGalleryPro/setup.lava' %}";
 
         public override void Up()
@@ -27,8 +27,8 @@ WHERE l.[SiteId] = (SELECT [SiteId] FROM [Layout] WHERE [Id] = (SELECT [LayoutId
                 throw new System.Exception( "Photo Gallery Pro: the internal site's FullWidth layout was not found." );
             }
 
-            RockMigrationHelper.AddPage( true, SystemGuid.GalleryPage, layoutGuid, "Photo Gallery Pro Setup", "Storage, access and a checklist for Photo Gallery Pro.", SystemGuid.SetupPage, "fa fa-cog" );
-            Sql( $@"UPDATE [Page] SET [IsSystem] = 0, [PageDisplayDescription] = 0, [PageTitle] = N'Photo Gallery Pro Setup', [BrowserTitle] = N'Photo Gallery Pro Setup' WHERE [Guid] = '{SystemGuid.SetupPage}';" );
+            RockMigrationHelper.AddPage( true, SystemGuid.InstalledPluginsPage, layoutGuid, "Photo Gallery Pro", "Storage, access and a checklist for the Photo Gallery Pro plugin.", SystemGuid.SetupPage, "fa fa-cog" );
+            Sql( $@"UPDATE [Page] SET [IsSystem] = 0, [PageDisplayDescription] = 0, [PageTitle] = N'Photo Gallery Pro', [BrowserTitle] = N'Photo Gallery Pro Setup' WHERE [Guid] = '{SystemGuid.SetupPage}';" );
 
             Sql( $@"
 DECLARE @PageId int = (SELECT [Id] FROM [Page] WHERE [Guid] = '{SystemGuid.SetupPage}');

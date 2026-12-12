@@ -3,8 +3,8 @@ using Rock.Plugin;
 namespace dev.uplands.PhotoGalleryPro.Migrations
 {
     /// <summary>
-    /// The plugin's own gallery page: "Photo Gallery Pro" under Rock's Tools page on the internal
-    /// site, Full Width layout, route photo-gallery (skipped if another page already uses it).
+    /// The plugin's own gallery page: "Photo Gallery Pro" under Intranet > Tools on the internal
+    /// site (Rock's Tools page if an install has deleted Intranet > Tools), Full Width layout, route photo-gallery (skipped if another page already uses it).
     /// Holds the Lava Application Content block: an install gets a new block; on dev the block
     /// migration 6 put on page 42049 is moved here (42049 can then be deleted by hand).
     /// Not a system page, so it can be moved, renamed or secured in Rock like any other.
@@ -30,7 +30,10 @@ WHERE l.[SiteId] = (SELECT [SiteId] FROM [Layout] WHERE [Id] = (SELECT [LayoutId
                 throw new System.Exception( "Photo Gallery Pro: the internal site's FullWidth layout was not found." );
             }
 
-            RockMigrationHelper.AddPage( true, Rock.SystemGuid.Page.TOOLS, layoutGuid, "Photo Gallery Pro", "Upload, tag and find photos for the website.", SystemGuid.GalleryPage, "fa fa-images" );
+            var parentGuid = SqlScalar( $"SELECT CAST([Guid] AS varchar(36)) FROM [Page] WHERE [Guid] = '{SystemGuid.IntranetToolsPage}'" ) as string
+                ?? Rock.SystemGuid.Page.TOOLS;
+
+            RockMigrationHelper.AddPage( true, parentGuid, layoutGuid, "Photo Gallery Pro", "Upload, tag and find photos for the website.", SystemGuid.GalleryPage, "fa fa-images" );
             Sql( $@"UPDATE [Page] SET [IsSystem] = 0, [PageDisplayDescription] = 0, [PageTitle] = N'Photo Gallery Pro', [BrowserTitle] = N'Photo Gallery Pro' WHERE [Guid] = '{SystemGuid.GalleryPage}';" );
 
             // Route, unless another page already has it

@@ -3,10 +3,10 @@ using Rock.Plugin;
 namespace dev.uplands.PhotoGalleryPro.Migrations
 {
     /// <summary>
-    /// The setup page moves to Admin Tools > Installed Plugins, where Rock plugins keep their
-    /// settings, as "Photo Gallery Pro", last in the list. Its route becomes
-    /// admin/plugins/photo-gallery-pro (unless another page has it). Only moves the page if it is
-    /// still under the gallery page, where migration 12 put it.
+    /// An earlier version of migration 12 put the setup page under the gallery page. Where it is
+    /// still there, it moves to Admin Tools > Installed Plugins as "Photo Gallery Pro", last in the
+    /// list, with route admin/plugins/photo-gallery-pro (unless another page has it). New installs
+    /// already create it there, so nothing changes.
     /// </summary>
     [MigrationNumber( 14, "1.16.0" )]
     public class MoveSetupToInstalledPlugins : Migration

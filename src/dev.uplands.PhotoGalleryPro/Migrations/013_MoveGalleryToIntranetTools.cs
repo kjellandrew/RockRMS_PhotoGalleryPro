@@ -3,10 +3,10 @@ using Rock.Plugin;
 namespace dev.uplands.PhotoGalleryPro.Migrations
 {
     /// <summary>
-    /// At VRL the gallery belongs in the Intranet menu's Tools section (page 164c7a7f…, a VRL page,
-    /// not part of Rock). Where that page exists and the gallery page is still where migration 9
-    /// put it (under Rock's Tools page), it moves there, last in the list. Everywhere else nothing
-    /// changes, and a page someone has moved by hand is left alone.
+    /// The gallery belongs under Intranet > Tools (a core Rock page). An earlier version of
+    /// migration 9 put it under Rock's Tools page; where it is still there, it moves, last in the
+    /// list. New installs already create it in the right place (nothing to do), and a page someone
+    /// has moved by hand is left alone.
     /// </summary>
     [MigrationNumber( 13, "1.16.0" )]
     public class MoveGalleryToIntranetTools : Migration
@@ -14,7 +14,7 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
         public override void Up()
         {
             Sql( $@"
-DECLARE @NewParentId int = (SELECT [Id] FROM [Page] WHERE [Guid] = '{SystemGuid.VrlIntranetToolsPage}');
+DECLARE @NewParentId int = (SELECT [Id] FROM [Page] WHERE [Guid] = '{SystemGuid.IntranetToolsPage}');
 DECLARE @OldParentId int = (SELECT [Id] FROM [Page] WHERE [Guid] = '{Rock.SystemGuid.Page.TOOLS}');
 
 IF @NewParentId IS NOT NULL
@@ -30,7 +30,7 @@ END" );
         public override void Down()
         {
             Sql( $@"
-DECLARE @NewParentId int = (SELECT [Id] FROM [Page] WHERE [Guid] = '{SystemGuid.VrlIntranetToolsPage}');
+DECLARE @NewParentId int = (SELECT [Id] FROM [Page] WHERE [Guid] = '{SystemGuid.IntranetToolsPage}');
 DECLARE @OldParentId int = (SELECT [Id] FROM [Page] WHERE [Guid] = '{Rock.SystemGuid.Page.TOOLS}');
 
 IF @NewParentId IS NOT NULL AND @OldParentId IS NOT NULL

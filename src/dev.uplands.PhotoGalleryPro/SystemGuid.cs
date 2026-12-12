@@ -141,9 +141,9 @@ namespace dev.uplands.PhotoGalleryPro
         public const string GalleryPage = "6bbd7879-09f1-4208-8d4b-55675b13dc10";
         public const string GalleryPageRoute = "c0e41a7f-6e80-49a6-ad9a-e8f2e4a9ffe8";
 
-        /// <summary>VRL's "Intranet > Tools" page (not a Rock core page). Migration 13 moves the gallery
-        /// page under it where it exists; other installs keep it under Rock's Tools page.</summary>
-        public const string VrlIntranetToolsPage = "164c7a7f-8c55-4e20-b582-d84d83174f2c";
+        /// <summary>Rock's "Intranet > Tools" page (a core page, not in Rock.SystemGuid.Page). The gallery
+        /// page goes under it; if an install has deleted it, under Rock's Tools page instead.</summary>
+        public const string IntranetToolsPage = "164c7a7f-8c55-4e20-b582-d84d83174f2c";
 
         public const string GalleryViewAdminsAuth = "f8c51d83-25e0-4622-8147-61316a2ee975";
         public const string GalleryViewWebAdminsAuth = "6efbe523-6f15-40f1-9109-d34785d7202d";
