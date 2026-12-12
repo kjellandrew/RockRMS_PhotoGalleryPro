@@ -5,7 +5,8 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
     /// <summary>
     /// Creates the two File Types on Rock's Azure Blob Storage provider:
     /// "Photo Gallery Pro" (originals) and "Photo Gallery Resized" (generated files).
-    /// The Azure account itself is configured on the provider, not here.
+    /// The Azure account and container are configured on the provider, not here: each File Type
+    /// sets only its folder and uses the provider's Default Container Name.
     /// </summary>
     [MigrationNumber( 2, "1.16.0" )]
     public class CreateFileTypes : Migration
@@ -19,7 +20,6 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
         /// <summary>Rock core File Type attribute "Azure Blob Container Folder Path".</summary>
         private const string ContainerFolderAttribute = "BA7C28E6-B45E-4983-8A8D-96985E2C4EF4";
 
-        private const string Container = "vrlpublic";
         private const string ProFolder = "photo-gallery-pro";
         private const string ResizedFolder = "photo-gallery-resized";
 
@@ -58,9 +58,7 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
 UPDATE [BinaryFileType] SET [IsSystem] = 0
 WHERE [Guid] IN ('{SystemGuid.ProFileType}', '{SystemGuid.ResizedFileType}');" );
 
-            SetStorageSetting( SystemGuid.ProFileType, ContainerNameAttribute, Container );
             SetStorageSetting( SystemGuid.ProFileType, ContainerFolderAttribute, ProFolder );
-            SetStorageSetting( SystemGuid.ResizedFileType, ContainerNameAttribute, Container );
             SetStorageSetting( SystemGuid.ResizedFileType, ContainerFolderAttribute, ResizedFolder );
 
             // Originals: editors and administrators may upload; nobody else.

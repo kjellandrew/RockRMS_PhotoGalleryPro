@@ -510,7 +510,8 @@ ORDER BY t.[RootId] DESC, t.[Depth]", RockDateTime.Now.AddDays( -3 ) )
         }
 
         /// <summary>
-        /// Whether Rock's Azure Blob Storage provider is active and has an account. Never returns the values.
+        /// Whether Rock's Azure Blob Storage provider is active and has an account, and its default
+        /// container (the File Types use it). Never returns the account name or key.
         /// </summary>
         private static object GetAzureProvider()
         {
@@ -525,7 +526,8 @@ ORDER BY t.[RootId] DESC, t.[Depth]", RockDateTime.Now.AddDays( -3 ) )
                 provider.IsActive,
                 HasAccountName = !string.IsNullOrWhiteSpace( provider.GetAttributeValue( "AccountName" ) ),
                 HasAccountKey = !string.IsNullOrWhiteSpace( provider.GetAttributeValue( "AccountKey" ) ),
-                HasCustomDomain = !string.IsNullOrWhiteSpace( provider.GetAttributeValue( "CustomDomain" ) )
+                HasCustomDomain = !string.IsNullOrWhiteSpace( provider.GetAttributeValue( "CustomDomain" ) ),
+                DefaultContainerName = provider.GetAttributeValue( "DefaultContainerName" )
             };
         }
 
