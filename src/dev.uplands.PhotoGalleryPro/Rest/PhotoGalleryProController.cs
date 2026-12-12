@@ -179,6 +179,8 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                 IsRunning = PhotoProcessor.IsRunning,
                 MaxMegapixels = PhotoProcessor.GetMaxMegapixels(),
                 Counts = PhotoProcessor.GetCounts(),
+                Leftovers = OrphanSweeper.Preview(),
+                LastSweep = OrphanSweeper.LastResult,
                 Job = job,
                 RecentPhotos = GetRecentPhotos()
             };
@@ -471,7 +473,7 @@ WITH [Roots] AS (
     SELECT TOP 5 [Id]
     FROM [ExceptionLog]
     WHERE [ParentId] IS NULL
-      AND [CreatedDateTime] > DATEADD( day, -3, GETDATE() )
+      AND [CreatedDateTime] > @p0
       AND [Description] LIKE '%PhotoGalleryPro%'
     ORDER BY [Id] DESC
 ), [Tree] AS (
@@ -487,7 +489,7 @@ SELECT t.[RootId], t.[Depth], e.[CreatedDateTime], e.[ExceptionType],
        LEFT( e.[Description], 2000 ) AS [Description]
 FROM [Tree] t
 INNER JOIN [ExceptionLog] e ON e.[Id] = t.[Id]
-ORDER BY t.[RootId] DESC, t.[Depth]" )
+ORDER BY t.[RootId] DESC, t.[Depth]", RockDateTime.Now.AddDays( -3 ) )
                 .ToList();
         }
 

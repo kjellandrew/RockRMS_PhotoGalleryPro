@@ -9,6 +9,8 @@
     attributes only). Events are RelatedEntity rows, changed with one SQL statement.
     Selected GUIDs are checked against the Pro File Type (not deleted); at most 500 photos.
 {%- endcomment -%}
+{%- comment -%} Rock's current time for SQL (the database clock may be UTC); no colons, the sql tag's parameter parser is fussy {%- endcomment -%}
+{%- assign rockNow = 'Now' | Date:'yyyyMMddHHmmss' -%}
 {%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
 {%- assign resizedTypeId = ConfigurationRigging.ResizedFileTypeId -%}
 {%- assign keywordTypeId = ConfigurationRigging.KeywordsDefinedTypeId -%}
@@ -146,7 +148,8 @@ WHERE DefinedTypeId = @dt
 {%- comment -%} Events: link (add) or unlink (remove) every chosen occurrence on every selected photo {%- endcomment -%}
 {%- assign eventRows = 0 -%}
 {%- if eventsIn != '' and photoCount > 0 -%}
-    {%- sql photos:'x{{ guidsIn }}' list:'x{{ eventsIn }}' mode:'{{ mode }}' filetypeid:'{{ fileTypeId }}' alias:'{{ personAliasId }}' return:'eventResult' -%}
+    {%- sql now:'{{ rockNow }}' photos:'x{{ guidsIn }}' list:'x{{ eventsIn }}' mode:'{{ mode }}' filetypeid:'{{ fileTypeId }}' alias:'{{ personAliasId }}' return:'eventResult' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
 SET NOCOUNT ON;
 DECLARE @Changed int = 0;
 DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
@@ -175,7 +178,7 @@ BEGIN
     INSERT INTO RelatedEntity ([SourceEntityTypeId], [SourceEntityId], [TargetEntityTypeId], [TargetEntityId], [PurposeKey], [IsSystem], [Order],
                                [CreatedDateTime], [ModifiedDateTime], [CreatedByPersonAliasId], [ModifiedByPersonAliasId], [Guid])
     SELECT @BinaryFileEntityTypeId, p.Id, @OccurrenceEntityTypeId, e.Id, 'PHOTO-GALLERY-PRO-EVENT', 0, 0,
-           GETDATE(), GETDATE(), @AliasId, @AliasId, NEWID()
+           @RockNow, @RockNow, @AliasId, @AliasId, NEWID()
     FROM @PhotoIds p CROSS JOIN @EventIds e
     WHERE NOT EXISTS (
         SELECT 1 FROM RelatedEntity re
@@ -221,7 +224,8 @@ WHERE DefinedTypeId = @dt AND IsActive = 1
 ORDER BY [Order], Value;
 {%- endsql -%}
 {%- comment -%} Event occurrences: same list and order as the details panel (past newest first, then upcoming) {%- endcomment -%}
-{%- sql return:'eventOptions' -%}
+{%- sql now:'{{ rockNow }}' return:'eventOptions' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
 SELECT TOP 750 LOWER(CAST(o.Guid AS varchar(36))) AS Guid,
        ei.Name
        + ISNULL(' · ' + c.Name, '')
@@ -232,11 +236,11 @@ FROM EventItemOccurrence o
 INNER JOIN EventItem ei ON ei.Id = o.EventItemId
 LEFT JOIN Campus c ON c.Id = o.CampusId
 LEFT JOIN Schedule s ON s.Id = o.ScheduleId
-WHERE ei.IsActive = 1 AND (s.EffectiveEndDate IS NULL OR s.EffectiveEndDate >= DATEADD(year, -3, GETDATE()))
-ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= GETDATE() THEN 1 ELSE 2 END,
-         CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= GETDATE()
-              THEN DATEDIFF(day, COALESCE(s.EffectiveStartDate, o.NextStartDateTime), GETDATE())
-              ELSE DATEDIFF(day, GETDATE(), COALESCE(s.EffectiveStartDate, o.NextStartDateTime)) END,
+WHERE ei.IsActive = 1 AND (s.EffectiveEndDate IS NULL OR s.EffectiveEndDate >= DATEADD(year, -3, @RockNow))
+ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockNow THEN 1 ELSE 2 END,
+         CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockNow
+              THEN DATEDIFF(day, COALESCE(s.EffectiveStartDate, o.NextStartDateTime), @RockNow)
+              ELSE DATEDIFF(day, @RockNow, COALESCE(s.EffectiveStartDate, o.NextStartDateTime)) END,
          ei.Name;
 {%- endsql -%}
 

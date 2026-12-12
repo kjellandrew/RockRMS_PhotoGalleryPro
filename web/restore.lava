@@ -1,4 +1,6 @@
 {%- comment -%} Inputs {%- endcomment -%}
+{%- comment -%} Rock's current time for SQL (the database clock may be UTC); no colons, the sql tag's parameter parser is fussy {%- endcomment -%}
+{%- assign rockNow = 'Now' | Date:'yyyyMMddHHmmss' -%}
 {%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
 {%- assign fileGuid = Form.guid | Remove:"'" | Trim | Default:'' -%}
 
@@ -15,8 +17,9 @@ WHERE Guid = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier)
 {%- comment -%} Restore = clear IsTemporary, with SQL for the same reason as delete.lava {%- endcomment -%}
 {%- assign restoreSuccess = false -%}
 {%- if fileRowCount == 1 -%}
-    {%- sql statement:'command' id:'{{ fileRow.Id }}' return:'changedRows' -%}
-UPDATE BinaryFile SET IsTemporary = 0, ModifiedDateTime = GETDATE() WHERE Id = @id AND IsTemporary = 1;
+    {%- sql now:'{{ rockNow }}' statement:'command' id:'{{ fileRow.Id }}' return:'changedRows' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
+UPDATE BinaryFile SET IsTemporary = 0, ModifiedDateTime = @RockNow WHERE Id = @id AND IsTemporary = 1;
     {%- endsql -%}
     {%- if changedRows == 1 -%}{%- assign restoreSuccess = true -%}{%- endif -%}
 {%- endif -%}

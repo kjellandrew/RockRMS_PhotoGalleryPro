@@ -1,4 +1,6 @@
 {%- comment -%} Inputs {%- endcomment -%}
+{%- comment -%} Rock's current time for SQL (the database clock may be UTC); no colons, the sql tag's parameter parser is fussy {%- endcomment -%}
+{%- assign rockNow = 'Now' | Date:'yyyyMMddHHmmss' -%}
 {%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
 {%- assign resizedTypeId = ConfigurationRigging.ResizedFileTypeId -%}
 {%- assign keywordTypeId = ConfigurationRigging.KeywordsDefinedTypeId -%}
@@ -103,7 +105,8 @@ ORDER BY [Order], Value;
     purpose key PHOTO-GALLERY-PRO-EVENT). Options: occurrences of active event items, most
     recent first, plus any already linked.
 {%- endcomment -%}
-{%- sql fileid:'{{ fileId }}' return:'eventOptions' -%}
+{%- sql now:'{{ rockNow }}' fileid:'{{ fileId }}' return:'eventOptions' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
 DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
 DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
 DECLARE @Linked TABLE (Id int PRIMARY KEY);
@@ -125,14 +128,14 @@ LEFT JOIN Campus c ON c.Id = o.CampusId
 LEFT JOIN Schedule s ON s.Id = o.ScheduleId
 LEFT JOIN @Linked l ON l.Id = o.Id
 WHERE l.Id IS NOT NULL
-   OR (ei.IsActive = 1 AND (s.EffectiveEndDate IS NULL OR s.EffectiveEndDate >= DATEADD(year, -3, GETDATE())))
+   OR (ei.IsActive = 1 AND (s.EffectiveEndDate IS NULL OR s.EffectiveEndDate >= DATEADD(year, -3, @RockNow)))
 -- Linked first, then events that have started (newest first), then upcoming ones (soonest first)
 ORDER BY CASE WHEN l.Id IS NOT NULL THEN 0
-              WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= GETDATE() THEN 1
+              WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockNow THEN 1
               ELSE 2 END,
-         CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= GETDATE()
-              THEN DATEDIFF(day, COALESCE(s.EffectiveStartDate, o.NextStartDateTime), GETDATE())
-              ELSE DATEDIFF(day, GETDATE(), COALESCE(s.EffectiveStartDate, o.NextStartDateTime)) END,
+         CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockNow
+              THEN DATEDIFF(day, COALESCE(s.EffectiveStartDate, o.NextStartDateTime), @RockNow)
+              ELSE DATEDIFF(day, @RockNow, COALESCE(s.EffectiveStartDate, o.NextStartDateTime)) END,
          ei.Name;
 {%- endsql -%}
 

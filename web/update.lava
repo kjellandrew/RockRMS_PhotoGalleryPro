@@ -1,4 +1,6 @@
 {%- comment -%} Inputs {%- endcomment -%}
+{%- comment -%} Rock's current time for SQL (the database clock may be UTC); no colons, the sql tag's parameter parser is fussy {%- endcomment -%}
+{%- assign rockNow = 'Now' | Date:'yyyyMMddHHmmss' -%}
 {%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
 {%- assign keywordTypeId = ConfigurationRigging.KeywordsDefinedTypeId -%}
 {%- assign audienceTypeId = ConfigurationRigging.AudienceDefinedTypeId -%}
@@ -111,10 +113,11 @@ WHERE DefinedTypeId = @dt
 
     {%- if saveSuccess -%}
         {%- assign descriptionParam = description | Replace:"'","&#39;" -%}
-        {%- sql statement:'command' id:'{{ fileRow.Id }}' description:'x{{ descriptionParam }}' return:'descRows' -%}
+        {%- sql now:'{{ rockNow }}' statement:'command' id:'{{ fileRow.Id }}' description:'x{{ descriptionParam }}' return:'descRows' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
 UPDATE BinaryFile
 SET Description = NULLIF(REPLACE(STUFF(@description, 1, 1, ''), N'&#39;', N''''), ''),
-    ModifiedDateTime = GETDATE()
+    ModifiedDateTime = @RockNow
 WHERE Id = @id;
         {%- endsql -%}
         {%- if descRows != 1 -%}
@@ -128,7 +131,8 @@ WHERE Id = @id;
             Only when the form carried the list.
         {%- endcomment -%}
         {%- if eventsPosted == '1' -%}
-            {%- sql statement:'command' id:'{{ fileRow.Id }}' list:'x{{ eventsIn }}' alias:'{{ personAliasId }}' return:'eventRows' -%}
+            {%- sql now:'{{ rockNow }}' statement:'command' id:'{{ fileRow.Id }}' list:'x{{ eventsIn }}' alias:'{{ personAliasId }}' return:'eventRows' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
 DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
 DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
 DECLARE @AliasId int = NULLIF(TRY_CAST(@alias AS int), 0);
@@ -145,7 +149,7 @@ WHERE SourceEntityTypeId = @BinaryFileEntityTypeId AND SourceEntityId = @id
 INSERT INTO RelatedEntity ([SourceEntityTypeId], [SourceEntityId], [TargetEntityTypeId], [TargetEntityId], [PurposeKey], [IsSystem], [Order],
                            [CreatedDateTime], [ModifiedDateTime], [CreatedByPersonAliasId], [ModifiedByPersonAliasId], [Guid])
 SELECT @BinaryFileEntityTypeId, @id, @OccurrenceEntityTypeId, w.Id, 'PHOTO-GALLERY-PRO-EVENT', 0, 0,
-       GETDATE(), GETDATE(), @AliasId, @AliasId, NEWID()
+       @RockNow, @RockNow, @AliasId, @AliasId, NEWID()
 FROM @Wanted w
 WHERE NOT EXISTS (
     SELECT 1 FROM RelatedEntity re
