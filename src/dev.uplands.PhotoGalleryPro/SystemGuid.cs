@@ -111,6 +111,17 @@ namespace dev.uplands.PhotoGalleryPro
         public const string AppEditAdminsAuth = "205566d6-ace9-4a72-b423-1fe7863a4179";
         public const string AppAdministrateAdminsAuth = "44d6e243-5372-4e3a-a851-aaf8aefd3382";
 
+        // Default roles (migration 10). Browse and download: Rock Administrators, Web Administrators,
+        // Staff Workers, Staff Like Workers. Upload and edit: Rock Administrators, Web Administrators.
+        public const string AppExecuteViewWebAdminsAuth = "9eb2cb21-3078-4ce1-be7c-a65422f89899";
+        public const string AppExecuteViewStaffAuth = "f41618b1-80e3-49ed-bde1-5529c7dc3239";
+        public const string AppExecuteViewStaffLikeAuth = "dd7da011-e256-4ae6-a8f0-c44814c9206b";
+        public const string AppExecuteEditWebAdminsAuth = "ef9e36a9-64ba-4708-952e-f9ba3b70f1f6";
+        public const string ProEditWebAdminsAuth = "6495f951-b233-4da8-a853-9ea09bf645f4";
+        public const string KeywordsEditAdminsAuth = "dc2bfa2f-53e5-49da-88f1-28a0de90c53d";
+        public const string KeywordsEditWebAdminsAuth = "60e0ba1f-1b29-421f-99b8-47c425bcbe33";
+        public const string DownloadViewWebAdminsAuth = "4eabbf82-763d-4ba3-a766-b8467b78b51b";
+
         #endregion
 
         #region Gallery page
