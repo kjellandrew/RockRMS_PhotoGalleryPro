@@ -1,0 +1,21 @@
+{%- comment -%}
+    PHOTO SHORTCODES: a srcset list for one photo (included inside srcset="…").
+    In: ssGuid (the file), ssVersion (cache buster), ssMax (its width in px).
+    Widths below ssMax from the list, then the file at its own width. Rock resizes
+    each once and keeps it in its server cache.
+{%- endcomment -%}
+{%- assign ssWidths = '480,800,1200,1600,2400,3200' | Split:',' -%}
+{%- assign ssMaxInt = ssMax | AsInteger | Default:0 -%}
+{%- assign ssList = '' -%}
+{%- for ssW in ssWidths -%}
+  {%- assign ssWi = ssW | AsInteger -%}
+  {%- if ssWi < ssMaxInt -%}
+    {%- capture ssItem %}/GetImage.ashx?guid={{ ssGuid }}&amp;w={{ ssWi }}&amp;v={{ ssVersion }} {{ ssWi }}w, {% endcapture -%}
+    {%- assign ssList = ssList | Append:ssItem -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- if ssMaxInt > 0 -%}
+  {%- capture ssItem %}/GetImage.ashx?guid={{ ssGuid }}&amp;v={{ ssVersion }} {{ ssMaxInt }}w{% endcapture -%}
+  {%- assign ssList = ssList | Append:ssItem -%}
+{%- endif -%}
+{{- ssList -}}

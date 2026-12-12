@@ -203,6 +203,14 @@ namespace dev.uplands.PhotoGalleryPro
         public const string PickerLoaderBlock = "14d6e1d2-33c1-493f-b7e1-aa4dad8d7ef0";
         public const string PickerLoaderHtmlContent = "277bd00b-8526-4ce5-ad43-de77de2150a8";
 
+        #endregion
+
+        #region Lava shortcodes (migration 16)
+
+        public const string PhotoShortcode = "1f7410ea-3c05-420b-986e-677cf257cdcd";
+        public const string PhotoBentoShortcode = "fc790659-d6e4-46b0-9665-dd95bc8224d1";
+        public const string PhotoBannerShortcode = "61a14a18-de8b-418b-a1a0-d6edc611fee4";
+
         /// <summary>Rock's HTML Content block type.</summary>
         public const string HtmlContentBlockType = "19B61D65-37E3-459F-A44F-DEF0089118A3";
 

@@ -9,6 +9,8 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 - Link photos to calendar event occurrences
 - Downloads in several sizes, each logged as an interaction
 - Soft delete with recovery until Rock's cleanup job purges the file
+- **Insert from Photo Gallery Pro** in Rock's HTML editor
+- Lava shortcodes for a photo, a bento grid and a banner
 - A setup page with a checklist, a storage test and a role picker
 
 Requires Rock v19 (built against 19.8.1, runs on 19.9) and Rock's **Azure Blob Storage** file storage provider. Uses the ImageSharp library that ships with Rock; no other assemblies are installed.
@@ -43,6 +45,8 @@ Copying the DLL restarts Rock. On start, Rock runs the plugin's migrations, whic
 - Hidden page **Photo Download**, route `/photo-download/{PhotoGuid}`, and interaction channel **Photo Gallery Pro Downloads**
 - Page **Photo Gallery Pro** under **Admin Tools → Installed Plugins**, route `/admin/plugins/photo-gallery-pro` (the setup page)
 - Job **Photo Gallery Pro: Process Photos**, every 2 minutes
+- An HTML Content block in the internal site's Header zone (site level) that loads `picker.js`
+- Lava shortcodes `photo`, `photobento` and `photobanner` (a tag another shortcode already uses is skipped; the checklist says so)
 
 Pages are ordinary pages: move, rename or re-secure them in Rock as you like. A route that another page already uses is skipped.
 
@@ -52,7 +56,7 @@ If a migration fails, Rock logs it in **Admin Tools → System → Exceptions** 
 
 Open **Admin Tools → Installed Plugins → Photo Gallery Pro**.
 
-- **Checklist**: migrations, storage provider, container, storage test, the job, image processing (and 64-bit), the Lava Application and the gallery page. Each problem links to the Rock screen that fixes it.
+- **Checklist**: migrations, storage provider, container, storage test, the job, image processing (and 64-bit), the Lava Application, the gallery page and the shortcodes. Each problem links to the Rock screen that fixes it.
 - **Storage**: enter the container for both File Types, or leave it blank for the provider's default. **Test** writes, reads back and deletes a small file in each folder; **Test and save** saves only if the test passes. Photos already uploaded stay where they are.
 - **Who can use the gallery**: tick roles for *Browse and download* and *Upload and edit*. "All Users" and "All signed-in people" are offered too. Rock Administrators are always included. Saving replaces the rules on the gallery's Lava Application, the gallery and download pages, the Photo Gallery Pro File Type and the keyword list.
 
@@ -94,9 +98,29 @@ When a photo is reprocessed, its copies keep their GUIDs (unless their format ch
 
 The details panel's link builder makes these URLs (fit or crop, width, height, format) and copies them.
 
+### Insert from Photo Gallery Pro
+
+Every HTML editor on the internal site (HTML Content blocks, content channel items) gets a toolbar button that opens the gallery: search, filter by rating, pick a photo, choose a size and alt text, and it inserts an `<img>` at the cursor. In code view it inserts at the editor's cursor; with a photo selected in the editor it replaces that photo. The image uses the mid-res copy, so Rock never resizes an original for a page. Only processed photos not marked *Public: No* are listed, and only people with Browse access see any.
+
+Not covered: editors inside iframe dialogs, and Obsidian (TinyMCE) editors.
+
+### Lava shortcodes
+
+Each picks from processed photos that are not marked *Public: No*, at random on every render, and serves the mid-res copy with a `srcset`. Full parameter lists are in **Admin Tools → CMS → Lava Shortcodes**.
+
+| Shortcode | What it shows |
+|---|---|
+| `{[ photo guid:'…' width:'1200' height:'800' ]}` | One photo, by Guid or at random from the filters. `width`/`height` with `fit` crop or fit, or `layout` `square`, `wide`, `ultrawide`, `square-left`, `square-right` (floated beside the text) |
+| `{[ photobento count:'4' keyword:'worship' ]}` | 3, 4 or 6 photos in a bento grid; wide photos go to the wide slots; `flip:'true'` mirrors it |
+| `{[ photobanner title:'Join our team' buttontext:'See jobs' buttonlink:'/jobs' guid:'…' ]}` | A photo with `eyebrow`, `title`, `text` and a button over a dark wash; without `guid` or a filter, a plain dark card |
+
+Filters on all three: `keyword` (names or Guids, comma-separated), `keywordmatch` (`any` or `all`), `audience`, `rating` (lowest stars). Every shortcode takes `class` for extra classes.
+
+Styles come from `shortcodes.css` (classes start with `pgp-`). Restyle them from your theme with custom properties: `--pgp-radius`, `--pgp-gap`, `--pgp-space`, `--pgp-placeholder`, `--pgp-banner-height`, `--pgp-banner-bg`, `--pgp-banner-color`, `--pgp-accent`. The banner's button also has Bootstrap's `btn btn-primary`.
+
 ## Removing the plugin
 
-Rock has no uninstall for a plugin copied in by hand. Delete the DLL from `bin` and the `Plugins/dev_uplands/PhotoGalleryPro` folder, then remove in Rock what you no longer want: the gallery page under Intranet → Tools, the setup page under Installed Plugins, the download page, the Lava Application, the job, and the File Types (after deleting their photos).
+Rock has no uninstall for a plugin copied in by hand. Delete the DLL from `bin` and the `Plugins/dev_uplands/PhotoGalleryPro` folder, then remove in Rock what you no longer want: the gallery page under Intranet → Tools, the setup page under Installed Plugins, the download page, the picker's Header block, the three shortcodes, the Lava Application, the job, and the File Types (after deleting their photos).
 
 ## Build
 

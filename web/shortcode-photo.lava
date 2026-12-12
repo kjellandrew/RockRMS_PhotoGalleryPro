@@ -1,0 +1,62 @@
+{%- comment -%}
+    PHOTO SHORTCODE (photo): one photo, from the query's results
+    (shortcode-query.lava includes this file).
+
+    width, height  pixels. Both: that shape (fit crop: cropped to fill, the
+                   default; fit fit: the whole photo within that size). One: the
+                   other follows the photo. Neither: up to the column's width.
+                   It never shows wider than width.
+    layout         square, wide (16:9), ultrawide (3:1), square-left or
+                   square-right (a square floated beside the text from tablet
+                   up). The layout's shape wins over width and height.
+    class          extra classes on the figure
+    alt            alt text (default: the photo's description)
+{%- endcomment -%}
+{%- assign photo = results | First -%}
+{%- if photo -%}
+{%- assign imgW = width | AsInteger | Default:0 -%}
+{%- assign imgH = height | AsInteger | Default:0 -%}
+{%- if imgW < 0 or imgW > 3840 %}{% assign imgW = 0 %}{% endif -%}
+{%- if imgH < 0 or imgH > 3840 %}{% assign imgH = 0 %}{% endif -%}
+{%- assign imgFit = fit | Trim | Downcase -%}
+{%- assign imgLayout = layout | Trim | Downcase -%}
+{%- assign layoutValues = 'square,wide,ultrawide,square-left,square-right' | Split:',' -%}
+{%- unless layoutValues contains imgLayout %}{% assign imgLayout = '' %}{% endunless -%}
+{%- assign imgClass = class | Trim -%}
+{%- assign imgAlt = alt | Trim | Default:photo.Description -%}
+{%- assign photoW = photo.Width | AsInteger | Default:0 -%}
+{%- assign photoH = photo.Height | AsInteger | Default:0 -%}
+
+{%- comment -%} The file's URL, the shape it shows at (ratioW / ratioH), and whether a srcset fits (width-only sizes) {%- endcomment -%}
+{%- assign ratioW = photoW -%}
+{%- assign ratioH = photoH -%}
+{%- assign useSrcset = false -%}
+{%- if imgLayout == '' and imgW > 0 and imgH > 0 -%}
+  {%- if imgFit == 'fit' -%}
+    {%- capture imgSrc %}/GetImage.ashx?guid={{ photo.ImageGuid }}&amp;w={{ imgW }}&amp;h={{ imgH }}&amp;mode=max&amp;v={{ photo.Version }}{% endcapture -%}
+  {%- else -%}
+    {%- capture imgSrc %}/GetImage.ashx?guid={{ photo.ImageGuid }}&amp;w={{ imgW }}&amp;h={{ imgH }}&amp;mode=crop&amp;v={{ photo.Version }}{% endcapture -%}
+    {%- assign ratioW = imgW -%}
+    {%- assign ratioH = imgH -%}
+  {%- endif -%}
+{%- elsif imgLayout == '' and imgH > 0 -%}
+  {%- capture imgSrc %}/GetImage.ashx?guid={{ photo.ImageGuid }}&amp;h={{ imgH }}&amp;v={{ photo.Version }}{% endcapture -%}
+{%- else -%}
+  {%- assign srcW = imgW -%}
+  {%- if srcW == 0 %}{% assign srcW = 1600 %}{% endif -%}
+  {%- capture imgSrc %}/GetImage.ashx?guid={{ photo.ImageGuid }}&amp;w={{ srcW }}&amp;v={{ photo.Version }}{% endcapture -%}
+  {%- assign useSrcset = true -%}
+{%- endif -%}
+
+{%- comment -%} Without a layout: the shape above, and no wider than asked {%- endcomment -%}
+{%- assign imgStyle = '' -%}
+{%- if imgLayout == '' -%}
+  {%- if ratioW > 0 and ratioH > 0 %}{% capture imgStyle %}aspect-ratio: {{ ratioW }} / {{ ratioH }};{% endcapture %}{% endif -%}
+  {%- if imgW > 0 %}{% capture imgStyle %}{{ imgStyle }} max-width: {{ imgW }}px;{% endcapture %}{% endif -%}
+{%- endif -%}
+{%- assign imgSizes = '100vw' -%}
+{%- if imgW > 0 %}{% capture imgSizes %}(min-width: {{ imgW }}px) {{ imgW }}px, 100vw{% endcapture %}{% endif -%}
+{%- if imgLayout == 'square-left' or imgLayout == 'square-right' %}{% assign imgSizes = '(min-width: 768px) 22rem, 100vw' %}{% endif -%}
+{%- assign ssGuid = photo.ImageGuid -%}{%- assign ssVersion = photo.Version -%}{%- assign ssMax = photoW -%}
+<figure class="pgp-block pgp-photo pgp-photo--single{% if imgLayout != '' %} pgp-photo--{{ imgLayout }}{% endif %}{% if imgClass != '' %} {{ imgClass | Escape }}{% endif %}"{% if imgStyle != '' %} style="{{ imgStyle | Trim }}"{% endif %}><img src="{{ imgSrc }}"{% if useSrcset and photoW > 0 %} srcset="{% include '~/Plugins/dev_uplands/PhotoGalleryPro/shortcode-srcset.lava' %}" sizes="{{ imgSizes }}"{% endif %} alt="{{ imgAlt | Escape }}"{% if ratioW > 0 and ratioH > 0 %} width="{{ ratioW }}" height="{{ ratioH }}"{% endif %} loading="lazy" decoding="async"></figure>
+{%- endif -%}

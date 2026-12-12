@@ -1,0 +1,194 @@
+{%- comment -%}
+    PHOTO SHORTCODES: the shared photo query, used by the photo, photobento and
+    photobanner Lava shortcodes (created by migration 16; each one's markup sets
+    pgpRender and includes this file). The shortcode needs the Sql command.
+
+    In (the shortcode's parameters, plus pgpRender from its markup)
+      pgpRender     single | bento | banner
+      guid          one photo by Guid (the gallery's Guid, or its thumbnail's or
+                    mid-res copy's); the filters are then ignored
+      count         bento only: 3, 4 or 6 (else 6)
+      keyword       Photo Gallery Pro keywords by name or Guid, comma-separated;
+                    blank: any
+      keywordmatch  any (default): at least one keyword; all: every one
+      audience      audiences (Audience Type) by name or Guid, comma-separated;
+                    a photo needs at least one; blank: any
+      rating        lowest star rating, 0-5 (0: any)
+      layout, width, height, fit: single only, to know whether it wants a wide photo
+    A banner with no guid and no filter gets no photo (a plain card); the others
+    with no filter pick from every usable photo.
+
+    Only photos that are processed (have a thumbnail), not deleted and not marked
+    Public No are used. Each render picks at random.
+
+    Shapes: a photo at least 1.4 times wider than tall counts as wide. The bento's
+    wide slots (and a banner, and a wide single) get wide photos first; the other
+    slots prefer the rest; with too few, a slot takes what's left.
+
+    Out: the markup file for pgpRender, included from here because a variable set
+    in an included file doesn't come back out to the file that included it.
+    Each result row: Guid (the gallery's), ImageGuid (the mid-res copy, or the
+    original when it is 3840 px or smaller), Version, Width, Height (of
+    ImageGuid), Description.
+{%- endcomment -%}
+{{ '/Plugins/dev_uplands/PhotoGalleryPro/shortcodes.css' | AddCssLink:true }}
+{%- assign pgpTake = 1 -%}
+{%- if pgpRender == 'bento' -%}
+  {%- assign pgpTake = count | AsInteger | Default:6 -%}
+  {%- if pgpTake != 3 and pgpTake != 4 %}{% assign pgpTake = 6 %}{% endif -%}
+{%- endif -%}
+{%- assign pgpGuid = '' -%}
+{%- if pgpRender != 'bento' %}{% assign pgpGuid = guid | Trim | Remove:"'" | Downcase | Default:'' %}{% endif -%}
+{%- assign pgpKeyword = keyword | Trim | Remove:"'" | Downcase | Default:'' -%}
+{%- assign pgpMatch = keywordmatch | Trim | Downcase -%}
+{%- if pgpMatch != 'all' %}{% assign pgpMatch = 'any' %}{% endif -%}
+{%- assign pgpAudience = audience | Trim | Remove:"'" | Downcase | Default:'' -%}
+{%- assign pgpRating = rating | AsInteger | Default:0 -%}
+{%- if pgpRating < 0 or pgpRating > 5 %}{% assign pgpRating = 0 %}{% endif -%}
+
+{%- comment -%} A single photo looks for a wide one when its layout is wide or its cropped shape is {%- endcomment -%}
+{%- assign pgpWantWide = 0 -%}
+{%- if pgpRender == 'banner' -%}
+  {%- assign pgpWantWide = 1 -%}
+{%- elsif pgpRender == 'single' -%}
+  {%- assign pgpLayoutCheck = layout | Trim | Downcase -%}
+  {%- assign pgpShapeW = width | AsInteger | Default:0 -%}
+  {%- assign pgpShapeH = height | AsInteger | Default:0 -%}
+  {%- assign pgpShapeFit = fit | Trim | Downcase -%}
+  {%- if pgpLayoutCheck == 'wide' or pgpLayoutCheck == 'ultrawide' -%}
+    {%- assign pgpWantWide = 1 -%}
+  {%- elsif pgpShapeW > 0 and pgpShapeH > 0 and pgpShapeFit != 'fit' -%}
+    {%- assign pgpShapeMin = pgpShapeH | Times:14 -%}
+    {%- assign pgpShapeTest = pgpShapeW | Times:10 -%}
+    {%- if pgpShapeTest >= pgpShapeMin %}{% assign pgpWantWide = 1 %}{% endif -%}
+  {%- endif -%}
+{%- endif -%}
+
+{%- assign pgpSkip = false -%}
+{%- if pgpRender == 'banner' and pgpGuid == '' and pgpKeyword == '' and pgpAudience == '' and pgpRating == 0 %}{% assign pgpSkip = true %}{% endif -%}
+{%- unless pgpSkip -%}
+{%- sql render:'{{ pgpRender }}' take:'{{ pgpTake }}' guid:'x{{ pgpGuid }}' keyword:'x{{ pgpKeyword }}' keywordmatch:'{{ pgpMatch }}' audience:'x{{ pgpAudience }}' rating:'{{ pgpRating }}' wantwide:'{{ pgpWantWide }}' -%}
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+-- Photo Gallery Pro's file types and attributes (fixed Guids from the plugin's migrations)
+DECLARE @FileTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '83deab58-3e98-430b-ad2a-90b8fbe0c3ff');
+DECLARE @ResizedTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '1fb2d8d9-8015-4adc-931b-54c770b70c35');
+DECLARE @KeywordsAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '7c782469-e9e8-4fb9-898c-53aefdb141bb');
+DECLARE @AudienceAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'f03feefa-1f4e-4d2a-9b6d-3f0e25aa5cde');
+DECLARE @RatingAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '61e567bd-760f-4464-b84d-83d4e3c885c0');
+DECLARE @PublicAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '2b975e68-9aa5-46be-a2fe-c43a3cc18c22');
+DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '03523789-e61d-4a53-92e6-f9d08e8f4c8e');
+DECLARE @MidAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'e05e356d-f369-4659-8c30-31b6d93a236f');
+DECLARE @KeywordTypeId int = (SELECT TOP 1 TRY_CAST(Value AS int) FROM AttributeQualifier WHERE AttributeId = @KeywordsAttributeId AND [Key] = 'definedtype');
+DECLARE @AudienceTypeId int = (SELECT TOP 1 TRY_CAST(Value AS int) FROM AttributeQualifier WHERE AttributeId = @AudienceAttributeId AND [Key] = 'definedtype');
+
+DECLARE @PickGuid uniqueidentifier = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier);
+DECLARE @KeywordList nvarchar(max) = SUBSTRING(@keyword, 2, 4000);
+DECLARE @AudienceList nvarchar(max) = SUBSTRING(@audience, 2, 4000);
+DECLARE @MinRating int = ISNULL(TRY_CAST(@rating AS int), 0);
+
+-- The chosen keywords and audiences as Guids; a name that isn't a value becomes '#none' (matches nothing)
+DECLARE @Kw TABLE (g varchar(40));
+INSERT @Kw
+SELECT DISTINCT LOWER(COALESCE(CAST(TRY_CAST(t.v AS uniqueidentifier) AS varchar(36)), CAST(dv.Guid AS varchar(36)), '#none'))
+FROM (SELECT LTRIM(RTRIM(value)) AS v FROM STRING_SPLIT(@KeywordList, ',')) t
+LEFT JOIN DefinedValue dv ON TRY_CAST(t.v AS uniqueidentifier) IS NULL
+     AND dv.DefinedTypeId = @KeywordTypeId AND LOWER(REPLACE(dv.Value, '''', '')) = t.v
+WHERE t.v <> '';
+DECLARE @Aud TABLE (g varchar(40));
+INSERT @Aud
+SELECT DISTINCT LOWER(COALESCE(CAST(TRY_CAST(t.v AS uniqueidentifier) AS varchar(36)), CAST(dv.Guid AS varchar(36)), '#none'))
+FROM (SELECT LTRIM(RTRIM(value)) AS v FROM STRING_SPLIT(@AudienceList, ',')) t
+LEFT JOIN DefinedValue dv ON TRY_CAST(t.v AS uniqueidentifier) IS NULL
+     AND dv.DefinedTypeId = @AudienceTypeId AND LOWER(REPLACE(dv.Value, '''', '')) = t.v
+WHERE t.v <> '';
+DECLARE @KwCount int = (SELECT COUNT(*) FROM @Kw);
+DECLARE @AudCount int = (SELECT COUNT(*) FROM @Aud);
+
+-- Every usable photo, in random order, with the file it is shown from and its shape
+DECLARE @M TABLE (Guid uniqueidentifier, ImageGuid uniqueidentifier, Version varchar(20), Description nvarchar(max),
+                  Width int, Height int, IsWide bit, Rnd uniqueidentifier, Used bit);
+INSERT @M (Guid, ImageGuid, Version, Description, Width, Height, IsWide, Rnd, Used)
+SELECT bf.Guid, img.Guid, img.Version, bf.Description, img.Width, img.Height,
+       CASE WHEN ISNULL(img.Width, 0) > 0 AND ISNULL(img.Height, 0) > 0 AND img.Width >= img.Height * 1.4 THEN 1 ELSE 0 END,
+       NEWID(), 0
+FROM BinaryFile bf
+INNER JOIN AttributeValue thv ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = bf.Id
+INNER JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @ResizedTypeId
+LEFT JOIN AttributeValue mdv ON mdv.AttributeId = @MidAttributeId AND mdv.EntityId = bf.Id
+LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueidentifier) AND md.BinaryFileTypeId = @ResizedTypeId
+LEFT JOIN AttributeValue kw ON kw.AttributeId = @KeywordsAttributeId AND kw.EntityId = bf.Id
+LEFT JOIN AttributeValue aud ON aud.AttributeId = @AudienceAttributeId AND aud.EntityId = bf.Id
+LEFT JOIN AttributeValue rt ON rt.AttributeId = @RatingAttributeId AND rt.EntityId = bf.Id
+LEFT JOIN AttributeValue pub ON pub.AttributeId = @PublicAttributeId AND pub.EntityId = bf.Id
+CROSS APPLY (SELECT ISNULL(CAST(TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) AS int), 0) AS Rating) r
+CROSS APPLY (
+    SELECT CASE WHEN md.Id IS NOT NULL THEN md.Guid ELSE bf.Guid END AS Guid,
+           FORMAT(CASE WHEN md.Id IS NOT NULL THEN md.ModifiedDateTime ELSE bf.ModifiedDateTime END, 'yyyyMMddHHmmss') AS Version,
+           CASE WHEN md.Id IS NOT NULL THEN md.Width ELSE bf.Width END AS Width,
+           CASE WHEN md.Id IS NOT NULL THEN md.Height ELSE bf.Height END AS Height
+) img
+WHERE bf.BinaryFileTypeId = @FileTypeId
+  AND bf.IsTemporary = 0
+  -- Public No hides a photo from the site (no value: the default, Yes)
+  AND LOWER(LTRIM(RTRIM(ISNULL(pub.Value, '')))) NOT IN ('false', 'no', 'f', 'n', '0')
+  AND (
+      -- One photo by Guid: the gallery's, its thumbnail's or its mid-res copy's
+      (@PickGuid IS NOT NULL AND (bf.Guid = @PickGuid OR th.Guid = @PickGuid OR md.Guid = @PickGuid))
+   OR (@PickGuid IS NULL
+       AND (@AudCount = 0 OR EXISTS (
+            SELECT 1 FROM @Aud a WHERE ',' + LOWER(ISNULL(aud.Value, '')) + ',' LIKE '%,' + a.g + ',%'))
+       AND (@KwCount = 0
+            OR (@keywordmatch = 'any' AND EXISTS (
+                SELECT 1 FROM @Kw k WHERE ',' + LOWER(ISNULL(kw.Value, '')) + ',' LIKE '%,' + k.g + ',%'))
+            OR (@keywordmatch = 'all' AND NOT EXISTS (
+                SELECT 1 FROM @Kw k WHERE ',' + LOWER(ISNULL(kw.Value, '')) + ',' NOT LIKE '%,' + k.g + ',%')))
+       AND (@MinRating = 0 OR r.Rating >= @MinRating)));
+
+-- How many show, and the bento layout (six, four, or what there is)
+DECLARE @N int = (SELECT COUNT(*) FROM @M);
+DECLARE @TakeCount int = ISNULL(TRY_CAST(@take AS int), 1);
+IF @N > @TakeCount SET @N = @TakeCount;
+DECLARE @Layout int = CASE WHEN @render <> 'bento' THEN @N WHEN @N >= 6 THEN 6 WHEN @N >= 4 THEN 4 ELSE @N END;
+
+-- The slots and which need a wide photo (shortcodes.css):
+-- six: 1 (wide on phones), 2, 6; four: 1, 2, 4 (wide on phones); three or fewer: all
+DECLARE @Slots TABLE (Slot int, NeedsWide bit, Guid uniqueidentifier NULL);
+INSERT @Slots (Slot, NeedsWide)
+SELECT v.s,
+       CASE
+         WHEN @render <> 'bento' THEN CASE WHEN @wantwide = '1' THEN 1 ELSE 0 END
+         WHEN @Layout <= 3 THEN 1
+         WHEN @Layout = 6 AND v.s IN (1, 2, 6) THEN 1
+         WHEN @Layout = 4 AND v.s IN (1, 2, 4) THEN 1
+         ELSE 0
+       END
+FROM (VALUES (1), (2), (3), (4), (5), (6)) v(s)
+WHERE v.s <= @Layout;
+
+-- Fill the wide slots first with wide photos, then the rest; any slot falls back to what's left
+DECLARE @Slot int, @Wide bit, @Pick uniqueidentifier;
+WHILE EXISTS (SELECT 1 FROM @Slots WHERE Guid IS NULL)
+BEGIN
+    SELECT TOP (1) @Slot = Slot, @Wide = NeedsWide FROM @Slots WHERE Guid IS NULL ORDER BY NeedsWide DESC, Slot;
+    SET @Pick = NULL;
+    SELECT TOP (1) @Pick = Guid FROM @M WHERE Used = 0
+    ORDER BY CASE WHEN IsWide = @Wide THEN 0 ELSE 1 END, Rnd;
+    IF @Pick IS NULL BREAK;
+    UPDATE @M SET Used = 1 WHERE Guid = @Pick;
+    UPDATE @Slots SET Guid = @Pick WHERE Slot = @Slot;
+END;
+
+SELECT LOWER(CAST(m.Guid AS varchar(36))) AS Guid, LOWER(CAST(m.ImageGuid AS varchar(36))) AS ImageGuid,
+       m.Version, m.Description, m.Width, m.Height
+FROM @Slots s
+JOIN @M m ON m.Guid = s.Guid
+ORDER BY s.Slot;
+{%- endsql -%}
+{%- endunless -%}
+{%- if pgpRender == 'single' -%}
+{% include '~/Plugins/dev_uplands/PhotoGalleryPro/shortcode-photo.lava' %}
+{%- elsif pgpRender == 'bento' -%}
+{% include '~/Plugins/dev_uplands/PhotoGalleryPro/shortcode-bento.lava' %}
+{%- elsif pgpRender == 'banner' -%}
+{% include '~/Plugins/dev_uplands/PhotoGalleryPro/shortcode-banner.lava' %}
+{%- endif -%}

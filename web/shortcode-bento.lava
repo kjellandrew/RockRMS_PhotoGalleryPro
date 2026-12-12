@@ -1,0 +1,22 @@
+{%- comment -%}
+    PHOTO SHORTCODE (photobento): random photos in a bento of 3, 4 or 6, from the
+    query's results (shortcode-query.lava includes this file).
+    Fewer matches than count: the largest bento that fits (4, then 3); fewer than
+    three: those photos side by side; none: nothing.
+    flip   true: mirrored, the large photo on the right
+    class  extra classes on the bento
+{%- endcomment -%}
+{%- assign found = results | Size -%}
+{%- assign bentoLayout = found -%}
+{%- if found >= 6 %}{% assign bentoLayout = 6 %}{% elsif found >= 4 %}{% assign bentoLayout = 4 %}{% endif -%}
+{%- assign bentoFlip = flip | Default:'false' | AsBoolean -%}
+{%- assign bentoClass = class | Trim -%}
+{%- if found > 0 %}
+<div class="pgp-block pgp-bento pgp-bento--{{ bentoLayout }}{% if bentoFlip %} pgp-bento--flip{% endif %}{% if bentoClass != '' %} {{ bentoClass | Escape }}{% endif %}">
+  {%- for photo in results limit:bentoLayout %}
+  {%- if forloop.first %}{% assign photoWidth = 1400 %}{% assign photoSizes = '(min-width: 768px) 50vw, 100vw' %}{% else %}{% assign photoWidth = 900 %}{% assign photoSizes = '(min-width: 768px) 25vw, 50vw' %}{% endif %}
+  {%- assign ssGuid = photo.ImageGuid -%}{%- assign ssVersion = photo.Version -%}{%- assign ssMax = photo.Width %}
+  <figure class="pgp-photo"><img src="/GetImage.ashx?guid={{ photo.ImageGuid }}&amp;w={{ photoWidth }}&amp;v={{ photo.Version }}"{% if photo.Width %} srcset="{% include '~/Plugins/dev_uplands/PhotoGalleryPro/shortcode-srcset.lava' %}" sizes="{{ photoSizes }}"{% endif %} alt="{{ photo.Description | Escape }}"{% if photo.Width and photo.Height %} width="{{ photo.Width }}" height="{{ photo.Height }}"{% endif %} loading="lazy" decoding="async"></figure>
+  {%- endfor %}
+</div>
+{%- endif %}

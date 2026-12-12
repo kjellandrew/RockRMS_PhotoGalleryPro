@@ -1,0 +1,53 @@
+{%- comment -%}
+    PHOTO SHORTCODE (photobanner): a photo with an eyebrow, title, a line of text
+    and a button over a dark wash, from the query's results
+    (shortcode-query.lava includes this file). No photo: a plain dark card.
+
+    eyebrow     small caps over the title (optional)
+    title       the heading
+    text        a line under it (optional)
+    buttontext  the button's words; buttonlink where it goes (no text or link:
+                no button). Typed without https:// (www.…), it's added; a link
+                to another site opens a new tab.
+    class       extra classes on the banner
+{%- endcomment -%}
+{%- assign photo = results | First -%}
+{%- assign bnEyebrow = eyebrow | Trim -%}
+{%- assign bnTitle = title | Trim -%}
+{%- assign bnText = text | StripHtml | HtmlDecode | Trim -%}
+{%- assign bnButtonText = buttontext | Trim -%}
+{%- assign bnButtonLink = buttonlink | Trim -%}
+{%- assign bnClass = class | Trim -%}
+{%- assign bnId = bnTitle | ToCssClass | Prepend:'pgp-banner-' -%}
+{%- comment -%} A link typed without https:// gets it; a page path (/…), #, mailto: and tel: stay as they are {%- endcomment -%}
+{%- assign bnLinkCheck = bnButtonLink | Downcase -%}
+{%- assign bnLinkStart = bnLinkCheck | Slice:0,1 -%}
+{%- if bnButtonLink != '' and bnLinkStart != '/' and bnLinkStart != '#' -%}
+  {%- unless bnLinkCheck contains '://' or bnLinkCheck contains 'mailto:' or bnLinkCheck contains 'tel:' -%}
+    {%- assign bnButtonLink = bnButtonLink | Prepend:'https://' -%}
+    {%- assign bnLinkCheck = bnButtonLink | Downcase -%}
+  {%- endunless -%}
+{%- endif -%}
+{%- assign bnHost = 'Global' | Page:'Host' | Downcase -%}
+{%- assign bnExternal = false -%}
+{%- if bnLinkCheck contains '://' -%}{%- unless bnLinkCheck contains bnHost %}{% assign bnExternal = true %}{% endunless -%}{%- endif %}
+<section class="pgp-block pgp-banner{% unless photo %} pgp-banner--empty{% endunless %}{% if bnClass != '' %} {{ bnClass | Escape }}{% endif %}"{% if bnTitle != '' %} aria-labelledby="{{ bnId }}"{% endif %}>
+  {%- if photo %}
+  {%- assign ssGuid = photo.ImageGuid -%}{%- assign ssVersion = photo.Version -%}{%- assign ssMax = photo.Width %}
+  <figure class="pgp-banner__media"><img src="/GetImage.ashx?guid={{ photo.ImageGuid }}&amp;w=1920&amp;v={{ photo.Version }}"{% if photo.Width %} srcset="{% include '~/Plugins/dev_uplands/PhotoGalleryPro/shortcode-srcset.lava' %}" sizes="100vw"{% endif %} alt=""{% if photo.Width and photo.Height %} width="{{ photo.Width }}" height="{{ photo.Height }}"{% endif %} decoding="async"></figure>
+  {%- endif %}
+  <div class="pgp-banner__body">
+    {%- if bnEyebrow != '' %}
+    <p class="pgp-banner__eyebrow">{{ bnEyebrow | Escape }}</p>
+    {%- endif %}
+    {%- if bnTitle != '' %}
+    <h2 class="pgp-banner__title" id="{{ bnId }}">{{ bnTitle | Escape }}</h2>
+    {%- endif %}
+    {%- if bnText != '' %}
+    <p class="pgp-banner__text">{{ bnText | Escape }}</p>
+    {%- endif %}
+    {%- if bnButtonText != '' and bnButtonLink != '' %}
+    <a class="btn btn-primary pgp-banner__button" href="{{ bnButtonLink | Escape }}"{% if bnExternal %} target="_blank" rel="noopener"{% endif %}>{{ bnButtonText | Escape }}</a>
+    {%- endif %}
+  </div>
+</section>

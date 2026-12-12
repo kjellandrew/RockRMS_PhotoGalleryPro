@@ -27,7 +27,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
     public partial class PhotoGalleryProController
     {
         /// <summary>The last migration this build ships. The checklist compares it with what Rock ran.</summary>
-        private const int ExpectedMigration = 15;
+        private const int ExpectedMigration = 16;
 
         private const string ContainerNameKey = "AzureBlobContainerName";
         private const string FolderPathKey = "AzureBlobContainerFolderPath";
@@ -104,6 +104,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                         galleryPage.InternalName,
                         Route = galleryPage.PageRoutes.Select( r => r.Route ).FirstOrDefault()
                     },
+                    Shortcodes = GetShortcodes( rockContext ),
                     Links = new
                     {
                         StorageProviders = PageUrl( Rock.SystemGuid.Page.FILE_STORAGE_PROVIDERS, null ),
@@ -120,6 +121,37 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                     }
                 } );
             }
+        }
+
+        /// <summary>
+        /// The plugin's Lava shortcodes: whether each is installed and active, or which other shortcode holds its tag.
+        /// </summary>
+        private static object GetShortcodes( RockContext rockContext )
+        {
+            var ours = new[]
+            {
+                new { Tag = "photo", Guid = new Guid( SystemGuid.PhotoShortcode ) },
+                new { Tag = "photobento", Guid = new Guid( SystemGuid.PhotoBentoShortcode ) },
+                new { Tag = "photobanner", Guid = new Guid( SystemGuid.PhotoBannerShortcode ) }
+            };
+            var tags = ours.Select( o => o.Tag ).ToList();
+            var rows = new LavaShortcodeService( rockContext ).Queryable().AsNoTracking()
+                .Where( s => tags.Contains( s.TagName ) )
+                .Select( s => new { s.TagName, s.Guid, s.IsActive, s.Name } )
+                .ToList();
+
+            return ours.Select( o =>
+            {
+                var mine = rows.FirstOrDefault( r => r.Guid == o.Guid );
+                var other = rows.FirstOrDefault( r => r.Guid != o.Guid && r.TagName == o.Tag );
+                return new
+                {
+                    o.Tag,
+                    Installed = mine != null,
+                    IsActive = mine != null && mine.IsActive,
+                    TakenBy = mine == null && other != null ? other.Name : null
+                };
+            } ).ToList();
         }
 
         /// <summary>

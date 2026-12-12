@@ -232,6 +232,20 @@
             ? check('ok', 'Gallery page', link(g.Route ? '/' + g.Route : '/page/' + g.Id, g.Route ? '/' + g.Route : 'Page ' + g.Id))
             : check('bad', 'Gallery page missing', '');
 
+        var sc = i.Shortcodes || [];
+        var scTaken = sc.filter(function (s) { return s.TakenBy; });
+        var scMissing = sc.filter(function (s) { return !s.Installed && !s.TakenBy; });
+        var scInactive = sc.filter(function (s) { return s.Installed && !s.IsActive; });
+        if (scTaken.length) {
+            html += check('warn', 'Shortcode tag already in use', scTaken.map(function (s) { return esc(s.Tag) + ' (used by ' + esc(s.TakenBy) + ')'; }).join(', ') +
+                ', so Photo Gallery Pro did not add its own.');
+        }
+        if (scMissing.length) { html += check('bad', 'Shortcodes missing', scMissing.map(function (s) { return esc(s.Tag); }).join(', ')); }
+        if (scInactive.length) { html += check('warn', 'Shortcodes inactive', scInactive.map(function (s) { return esc(s.Tag); }).join(', ')); }
+        if (sc.length && !scTaken.length && !scMissing.length && !scInactive.length) {
+            html += check('ok', 'Shortcodes installed', sc.map(function (s) { return esc(s.Tag); }).join(', '));
+        }
+
         el('pgp-setup-checks').innerHTML = html;
     }
 
