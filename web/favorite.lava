@@ -1,0 +1,52 @@
+{%- comment -%}
+    Favorite (endpoint favorite, POST, Application View; migration 20).
+    guid = a photo in the Pro File Type (not deleted); on = 1 adds the current person's
+    favorite, 0 removes it. A favorite is a Following row: EntityType BinaryFile, the person's
+    primary alias, PurposeKey PHOTO-GALLERY-PRO-FAVORITE (kept out of Rock's own following
+    features). Any of the person's aliases counts, so merged records keep their favorites.
+    Reply: <div data-pgp-favorite="1|0" data-guid> with the saved state, or an alert.
+{%- endcomment -%}
+{%- assign rockNow = 'Now' | Date:'yyyyMMddHHmmss' -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign guid = Form.guid | Remove:"'" | Trim | Default:'' -%}
+{%- assign on = Form.on | Default:'0' -%}
+{%- if on != '1' -%}{%- assign on = '0' -%}{%- endif -%}
+{%- assign personId = CurrentPerson.Id | Default:0 -%}
+{%- assign aliasId = CurrentPerson.PrimaryAliasId | Default:0 -%}
+{%- if personId == 0 or aliasId == 0 -%}
+<div class="alert alert-warning">Sign in to keep favorites.</div>
+{%- else -%}
+{%- sql now:'{{ rockNow }}' guid:'x{{ guid }}' on:'{{ on }}' filetypeid:'{{ fileTypeId }}' personid:'{{ personId }}' aliasid:'{{ aliasId }}' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
+DECLARE @EntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @FileId int = (SELECT Id FROM BinaryFile
+    WHERE Guid = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier) AND BinaryFileTypeId = @filetypeid AND IsTemporary = 0);
+IF @FileId IS NOT NULL
+BEGIN
+    IF @on = '1'
+        INSERT INTO Following (EntityTypeId, EntityId, PersonAliasId, PurposeKey, CreatedDateTime, ModifiedDateTime, CreatedByPersonAliasId, ModifiedByPersonAliasId, Guid)
+        SELECT @EntityTypeId, @FileId, @aliasid, 'PHOTO-GALLERY-PRO-FAVORITE', @RockNow, @RockNow, @aliasid, @aliasid, NEWID()
+        WHERE NOT EXISTS (
+            SELECT 1 FROM Following f INNER JOIN PersonAlias pa ON pa.Id = f.PersonAliasId
+            WHERE f.EntityTypeId = @EntityTypeId AND f.EntityId = @FileId
+              AND f.PurposeKey = 'PHOTO-GALLERY-PRO-FAVORITE' AND pa.PersonId = @personid);
+    ELSE
+        DELETE f FROM Following f INNER JOIN PersonAlias pa ON pa.Id = f.PersonAliasId
+        WHERE f.EntityTypeId = @EntityTypeId AND f.EntityId = @FileId
+          AND f.PurposeKey = 'PHOTO-GALLERY-PRO-FAVORITE' AND pa.PersonId = @personid;
+END
+SELECT CASE WHEN @FileId IS NULL THEN -1
+            WHEN EXISTS (
+                SELECT 1 FROM Following f INNER JOIN PersonAlias pa ON pa.Id = f.PersonAliasId
+                WHERE f.EntityTypeId = @EntityTypeId AND f.EntityId = @FileId
+                  AND f.PurposeKey = 'PHOTO-GALLERY-PRO-FAVORITE' AND pa.PersonId = @personid) THEN 1
+            ELSE 0 END AS IsFavorite;
+{%- endsql -%}
+{%- assign stateRow = results | First -%}
+{%- assign state = stateRow.IsFavorite | AsInteger | Default:0 -%}
+{%- if state == -1 -%}
+<div class="alert alert-warning">This photo wasn't found. It may have been deleted.</div>
+{%- else -%}
+<div data-pgp-favorite="{{ state }}" data-guid="{{ guid | Escape }}"></div>
+{%- endif -%}
+{%- endif -%}

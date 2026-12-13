@@ -49,6 +49,14 @@
                 <button type="button" class="pgp-rate-btn" data-filter-rate="4" aria-label="4 stars">&#9733;</button>
                 <button type="button" class="pgp-rate-btn" data-filter-rate="5" aria-label="5 stars">&#9733;</button>
             </div>
+            <label class="btn btn-default pgp-toggle pgp-fav-toggle" title="Show only your favorites">
+                <input type="checkbox" name="favorites" value="1" class="pgp-favorites-input"
+                       hx-get="^/{{ appSlug }}/browse"
+                       hx-trigger="change"
+                       hx-target="#pgp-grid"
+                       hx-include="#pgp-filters">
+                <i class="ti ti-heart"></i> Favorites
+            </label>
             <select name="sort" class="form-control pgp-sort"
                     hx-get="^/{{ appSlug }}/browse"
                     hx-trigger="change"
@@ -807,6 +815,7 @@
         thumb.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
         updateStageNav();
         syncStageRating();
+        syncStageFavorite();
     }
 
     /* Stage pill: the photo's most recent linked event, "+n" for more, all names in the tooltip */
@@ -1167,6 +1176,7 @@
         updateStageNav();
         syncDetailsToggle();
         syncStageRating();
+        syncStageFavorite();
     });
 
     /* ---------- Rating (Rock "Rating" attribute, 0 = none, 1-5 stars) ---------- */
@@ -1195,6 +1205,50 @@
         });
     }
 
+    /* Favorites: the heart on cards and the filmstrip stage. Saved per person at once; the
+       hearts change first and go back if saving fails. */
+    var favoriteUrl = '/api/v2/lava-app/1/{{ appSlug }}/favorite';
+    function paintFavorite(button, on) {
+        button.classList.toggle('is-on', on);
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        button.title = on ? 'Remove from your favorites' : 'Add to your favorites';
+    }
+    function syncStageFavorite() {
+        var button = document.getElementById('pgp-stage-fav');
+        if (!button) { return; }
+        var active = document.querySelector('.pgp-thumb.is-active');
+        button.dataset.guid = active ? active.dataset.guid : '';
+        paintFavorite(button, !!active && active.dataset.favorite === '1');
+    }
+    function applyFavorite(guid, on) {
+        document.querySelectorAll('.pgp-card-fav[data-guid]').forEach(function (b) {
+            if (sameGuid(b.dataset.guid, guid)) { paintFavorite(b, on); }
+        });
+        document.querySelectorAll('.pgp-thumb[data-guid]').forEach(function (t) {
+            if (!sameGuid(t.dataset.guid, guid)) { return; }
+            t.dataset.favorite = on ? '1' : '0';
+            t.classList.toggle('is-favorite', on);
+        });
+        syncStageFavorite();
+    }
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest('.pgp-fav');
+        if (!button || !button.dataset.guid) { return; }
+        e.preventDefault();
+        var guid = button.dataset.guid;
+        var on = !button.classList.contains('is-on');
+        applyFavorite(guid, on);
+        postForm(favoriteUrl, { guid: guid, on: on ? '1' : '0' }, '[data-pgp-favorite]').then(function (reply) {
+            var saved = reply.getAttribute('data-pgp-favorite') === '1';
+            if (saved !== on) { applyFavorite(guid, saved); }
+            /* Showing only favorites: an unfavorited photo leaves the list */
+            if (!saved && document.querySelector('.pgp-favorites-input').checked) { htmx.trigger(grid, 'pgp:refresh'); }
+        }).catch(function (error) {
+            applyFavorite(guid, !on);
+            reportFailure({ target: grid }, error && error.message ? error.message : 'Saving the favorite failed.');
+        });
+    });
+
     function syncStageRating() {
         var active = document.querySelector('.pgp-thumb.is-active');
         paintRateButtons(document.getElementById('pgp-stage-rating'), active ? (active.dataset.rating || 0) : '', 'data-rate');
@@ -1218,6 +1272,7 @@
             if (badge) { badge.outerHTML = ratingBadge(n); }
         });
         syncStageRating();
+        syncStageFavorite();
         var panel = document.querySelector('.pgp-detail-panel[data-guid]');
         if (panel && sameGuid(panel.dataset.guid, guid)) {
             var radio = panel.querySelector('.pgp-rating-input input[value="' + n + '"]');
@@ -1589,7 +1644,7 @@
     /* Shareable links: the search, filters, view and open photo live in the address bar.
        Defaults are left out so a plain gallery link stays plain. replaceState, so filtering
        doesn't fill the Back history. */
-    var urlKeys = ['q', 'scope', 'rating', 'ratingop', 'sort', 'view', 'deleted', 'event', 'eventlabel', 'photo'];
+    var urlKeys = ['q', 'scope', 'rating', 'ratingop', 'favorites', 'sort', 'view', 'deleted', 'event', 'eventlabel', 'photo'];
     var filters = document.getElementById('pgp-filters');
     function field(name) { return filters.querySelector('[name="' + name + '"]'); }
     function currentPhoto() {
@@ -1609,6 +1664,7 @@
             params.set('rating', ratingFilterValue.value);
             if (field('ratingop').value !== 'gte') { params.set('ratingop', field('ratingop').value); }
         }
+        if (field('favorites').checked) { params.set('favorites', '1'); }
         if (field('sort').value !== 'newest') { params.set('sort', field('sort').value); }
         if (view && view.value !== 'grid') { params.set('view', view.value); }
         if (field('deleted').checked) { params.set('deleted', '1'); }
@@ -1643,6 +1699,7 @@
         var view = filters.querySelector('[name="view"][value="' + (params.get('view') === 'filmstrip' ? 'filmstrip' : 'grid') + '"]');
         if (view) { view.checked = true; }
         field('deleted').checked = params.get('deleted') === '1';
+        field('favorites').checked = params.get('favorites') === '1';
         var eventGuid = (params.get('event') || '').toLowerCase();
         if (/^[0-9a-f-]{36}$/.test(eventGuid)) {
             eventFilter.value = eventGuid;
@@ -1899,12 +1956,43 @@
 .pgp-rate-opt:has(input:focus-visible) { outline: 2px solid var(--color-interface-medium, #8b8ba7); outline-offset: 2px; border-radius: 3px; }
 
 /* Resolution dots */
-/* Grid: top right (the select circle is top left); filmstrip thumbs: top left (below) */
+/* Grid: in the file name bar (the heart is top right, the select circle top left); filmstrip thumbs: top left (below) */
 .pgp-res {
     position: absolute; top: 8px; right: 8px;
     width: 10px; height: 10px; border-radius: 50%;
     box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 1px 3px rgba(0,0,0,.4);
 }
+.pgp-card-foot { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px; }
+.pgp-card-foot .pgp-card-name { padding: 0; min-width: 0; flex: 1 1 auto; }
+.pgp-card-foot .pgp-res { position: static; flex: 0 0 auto; width: 8px; height: 8px; box-shadow: none; }
+
+/* Favorites: heart top right on cards (on hover, always once it's a favorite), on the
+   filmstrip stage, and a small filled heart on favorite filmstrip thumbnails */
+.pgp-fav .ti-heart-filled, .pgp-fav.is-on .ti-heart { display: none; }
+.pgp-fav.is-on .ti-heart-filled { display: inline; }
+.pgp-card-fav {
+    position: absolute; top: 6px; right: 6px; z-index: 2;
+    width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; color: #fff; cursor: pointer;
+    background: rgba(0,0,0,.45); box-shadow: 0 1px 3px rgba(0,0,0,.35);
+    opacity: 0; transition: opacity .15s ease;
+}
+.pgp-card-wrap:hover .pgp-card-fav, .pgp-card-fav:focus-visible, .pgp-card-fav.is-on { opacity: 1; }
+@media (hover: none) { .pgp-card-fav { opacity: 1; } }
+.pgp-card-fav:hover { background: rgba(0,0,0,.65); }
+.pgp-card-fav.is-on { color: #e5484d; }
+.pgp-stage-fav {
+    flex: 0 0 auto; margin-left: auto; padding: 0 4px; border: 0; background: none; cursor: pointer;
+    font-size: 20px; line-height: 1; color: var(--color-interface-medium, #8b8ba7);
+}
+.pgp-stage-fav:hover { color: var(--color-interface-strong, #3d444d); }
+.pgp-stage-fav.is-on, .pgp-stage-fav.is-on:hover { color: #e5484d; }
+.pgp-thumb-fav { display: none; position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%;
+    align-items: center; justify-content: center; font-size: 11px; color: #e5484d;
+    background: rgba(0,0,0,.55); pointer-events: none; }
+.pgp-thumb.is-favorite .pgp-thumb-fav { display: flex; }
+.pgp-fav-toggle:has(input:checked) .ti-heart { color: #e5484d; }
 .pgp-res.is-low { background: #d32f2f; }
 .pgp-res.is-mid { background: #f9a825; }
 .pgp-res.is-high { background: #2e7d32; }

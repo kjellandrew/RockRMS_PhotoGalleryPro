@@ -3,6 +3,7 @@
 A Rock RMS plugin for an internal photo library. Staff upload full-resolution photos; a Rock job makes a thumbnail and a mid-resolution copy of each one in the background. The gallery, downloads and image links then use those copies instead of resizing a 25 MB original on every request.
 
 - Grid and filmstrip views, search, keyword / audience / event filters, star ratings
+- Personal favorites: a heart on each photo and a Favorites filter, kept per person (Rock Following records)
 - Upload by button or drag-and-drop, many files at once; processing runs one photo at a time
 - Duplicate file names are caught before upload: the new file and the photo already in the gallery side by side, then Skip or Upload anyway
 - Description, rating, keywords and date taken are read from the photo's XMP/IPTC/EXIF metadata

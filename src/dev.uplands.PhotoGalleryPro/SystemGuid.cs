@@ -107,6 +107,8 @@ namespace dev.uplands.PhotoGalleryPro
         public const string BatchEndpoint = "779962a7-afb9-444d-a20a-2bca4973793e";
         /// <summary>Endpoint duplicates (POST, migration 19): photos already in the gallery with the same file names, checked before upload.</summary>
         public const string DuplicatesEndpoint = "6f71bfa0-bfef-4241-a182-aca6a32df661";
+        /// <summary>Endpoint favorite (POST, migration 20): adds or removes the current person's favorite on a photo.</summary>
+        public const string FavoriteEndpoint = "88a03d91-55f5-4d5c-847c-a39c6d5de1ef";
 
         public const string AppExecuteViewEditorsAuth = "1c380856-1816-4622-9235-fdbd65c19c4d";
         public const string AppExecuteViewRockAdminAuth = "9647a694-56d1-481a-b960-b41b491cee13";
@@ -251,5 +253,15 @@ namespace dev.uplands.PhotoGalleryPro
     public static class RelatedEntityPurposeKey
     {
         public const string EventOccurrence = "PHOTO-GALLERY-PRO-EVENT";
+    }
+
+    /// <summary>
+    /// Following purpose keys. A person's favorite photo is a Following row (EntityType
+    /// BinaryFile, the person's primary alias) with this key, so it stays out of Rock's own
+    /// following features; the web files use the same literal.
+    /// </summary>
+    public static class FollowingPurposeKey
+    {
+        public const string Favorite = "PHOTO-GALLERY-PRO-FAVORITE";
     }
 }

@@ -77,6 +77,12 @@ WHERE bf.BinaryFileTypeId = @filetypeid
 {%- if deletedParam -%}{%- assign deleted = true -%}{%- endif -%}
 {%- if view == 'picker' or single -%}{%- assign deleted = false -%}{%- endif -%}
 {%- assign deletedFlag = 0 -%}{%- if deleted -%}{%- assign deletedFlag = 1 -%}{%- endif -%}
+{%- comment -%} favorites=1: only the current person's favorites (Following, PHOTO-GALLERY-PRO-FAVORITE) {%- endcomment -%}
+{%- assign favorites = false -%}
+{%- assign favoritesParam = QueryString.favorites | AsBoolean -%}
+{%- if favoritesParam and view != 'picker' and single == false -%}{%- assign favorites = true -%}{%- endif -%}
+{%- assign favoritesFlag = 0 -%}{%- if favorites -%}{%- assign favoritesFlag = 1 -%}{%- endif -%}
+{%- assign personId = CurrentPerson.Id | Default:0 -%}
 
 {%- comment -%} Rating filter: rating 0-5 (blank = off), ratingop gte | eq | lte {%- endcomment -%}
 {%- assign ratingValues = '0,1,2,3,4,5' | Split:',' -%}
@@ -96,7 +102,7 @@ WHERE bf.BinaryFileTypeId = @filetypeid
     versions the URL, because browsers keep GetImage.ashx responses for a year and a
     reprocess replaces the content under the same GUID.
 {%- endcomment -%}
-{%- sql filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' keywordtypeid:'{{ keywordTypeId }}' audiencetypeid:'{{ audienceTypeId }}' scope:'{{ scope }}' w1:'x{{ w1 }}' w2:'x{{ w2 }}' w3:'x{{ w3 }}' w4:'x{{ w4 }}' w5:'x{{ w5 }}' keyword:'x{{ keyword }}' audience:'x{{ audience }}' event:'x{{ eventGuid }}' sort:'{{ sort }}' deleted:'{{ deletedFlag }}' rating:'x{{ rating }}' ratingop:'{{ ratingOp }}' view:'{{ view }}' guid:'x{{ singleGuid }}' offset:'{{ offset }}' take:'{{ take }}' -%}
+{%- sql filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' keywordtypeid:'{{ keywordTypeId }}' audiencetypeid:'{{ audienceTypeId }}' scope:'{{ scope }}' w1:'x{{ w1 }}' w2:'x{{ w2 }}' w3:'x{{ w3 }}' w4:'x{{ w4 }}' w5:'x{{ w5 }}' keyword:'x{{ keyword }}' audience:'x{{ audience }}' event:'x{{ eventGuid }}' sort:'{{ sort }}' deleted:'{{ deletedFlag }}' rating:'x{{ rating }}' ratingop:'{{ ratingOp }}' view:'{{ view }}' guid:'x{{ singleGuid }}' favorites:'{{ favoritesFlag }}' personid:'{{ personId }}' offset:'{{ offset }}' take:'{{ take }}' -%}
 DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
 DECLARE @Attr TABLE ([Key] nvarchar(100), Id int);
 INSERT INTO @Attr ([Key], Id)
@@ -140,6 +146,7 @@ SELECT bf.Id, bf.Guid, bf.FileName, bf.Description, bf.Width, bf.Height, bf.Crea
        et.EventGuid,
        FORMAT(et.StartsOn, 'MMM d, yyyy') AS EventDate,
        ev.EventNames,
+       CASE WHEN fav.Id IS NULL THEN 0 ELSE 1 END AS IsFavorite,
        COUNT(*) OVER () AS TotalCount
 FROM BinaryFile bf
 LEFT JOIN AttributeValue kw ON kw.AttributeId = @KeywordsAttributeId AND kw.EntityId = bf.Id
@@ -153,6 +160,13 @@ LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueide
 LEFT JOIN AttributeValue st ON st.AttributeId = @StatusAttributeId AND st.EntityId = bf.Id
 LEFT JOIN AttributeValue sd ON sd.AttributeId = @DetailAttributeId AND sd.EntityId = bf.Id
 CROSS APPLY (SELECT ISNULL(CAST(TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) AS int), 0) AS Rating) r
+-- The current person's favorite (any of their aliases)
+OUTER APPLY (
+    SELECT TOP 1 f.Id FROM Following f
+    INNER JOIN PersonAlias pa ON pa.Id = f.PersonAliasId
+    WHERE f.EntityTypeId = @BinaryFileEntityTypeId AND f.EntityId = bf.Id
+      AND f.PurposeKey = 'PHOTO-GALLERY-PRO-FAVORITE' AND pa.PersonId = CAST(@personid AS int)
+) fav
 -- Linked events (RelatedEntity): how many distinct event items, the most recent one's name, and all names
 OUTER APPLY (
     SELECT COUNT(*) AS EventCount,
@@ -193,6 +207,7 @@ OUTER APPLY (
 WHERE bf.BinaryFileTypeId = @filetypeid
   AND bf.IsTemporary = CAST(@deleted AS bit)
   AND (@SingleGuid IS NULL OR bf.Guid = @SingleGuid)
+  AND (@favorites = '0' OR fav.Id IS NOT NULL)
   -- Insert from Gallery (view=picker) lists only processed photos not marked Public No; the gallery shows them all
   AND (@view <> 'picker' OR (th.Id IS NOT NULL AND LOWER(LTRIM(RTRIM(ISNULL(pub.Value, '')))) NOT IN ('false', 'no', 'f', 'n', '0')))
   AND (@AudienceValue = '' OR ',' + ISNULL(aud.Value, '') + ',' LIKE '%,' + @AudienceValue + ',%')
@@ -248,7 +263,7 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 <span id="pgp-count" class="pgp-count" hx-swap-oob="true">{{ totalCount | Format:'#,##0' }} {% if deleted %}deleted{% elsif totalCount == 1 %}photo{% else %}photos{% endif %}</span>
 {%- endif -%}
 {%- endcapture -%}
-{%- capture nextUrl -%}^/photo-gallery-pro/browse?page={{ page | Plus:1 }}&view={{ view }}&q={{ q | EscapeDataString }}&scope={{ scope }}&keyword={{ keyword | EscapeDataString }}&audience={{ audience | EscapeDataString }}&event={{ eventGuid | EscapeDataString }}&sort={{ sort | EscapeDataString }}&deleted={{ deletedFlag }}&rating={{ rating }}&ratingop={{ ratingOp }}{%- endcapture -%}
+{%- capture nextUrl -%}^/photo-gallery-pro/browse?page={{ page | Plus:1 }}&view={{ view }}&q={{ q | EscapeDataString }}&scope={{ scope }}&keyword={{ keyword | EscapeDataString }}&audience={{ audience | EscapeDataString }}&event={{ eventGuid | EscapeDataString }}&sort={{ sort | EscapeDataString }}&deleted={{ deletedFlag }}&rating={{ rating }}&ratingop={{ ratingOp }}&favorites={{ favoritesFlag }}{%- endcapture -%}
 {%- capture sentinel -%}{%- if hasMore -%}<div class="pgp-more" hx-get="{{ nextUrl }}" hx-trigger="intersect once" hx-swap="outerHTML"></div>{%- endif -%}{%- endcapture -%}
 
 {%- comment -%}
@@ -264,7 +279,11 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 {{ countOob }}
 {%- if page == 1 and rowCount == 0 -%}
 {%- unless single -%}
-<p class="pgp-empty">{% if deleted %}No recently deleted images{% else %}No images match{% endif %}{% if rating != '' %} at this rating{% endif %}.</p>
+{%- if favorites and q == '' and rating == '' and eventGuid == '' and deleted == false -%}
+<p class="pgp-empty">No favorites yet. Click the <i class="ti ti-heart"></i> on a photo to add it to your favorites.</p>
+{%- else -%}
+<p class="pgp-empty">{% if deleted %}No recently deleted images{% else %}No images match{% endif %}{% if favorites %} in your favorites{% endif %}{% if rating != '' %} at this rating{% endif %}.</p>
+{%- endif -%}
 {%- endunless -%}
 
 {%- elsif view == 'picker' -%}
@@ -300,10 +319,11 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 {%- assign imageVersion = row.MidVersion | Default:row.ThumbVersion -%}
 <div class="pgp-thumb-wrap{% unless ready %} is-pending{% endunless %}"
      {%- unless ready or row.Status == 'Failed' %} data-pgp-poll{% endunless %}>
-<button type="button" class="pgp-thumb{% if page == 1 and forloop.first and single == false %} is-active{% endif %}"
+<button type="button" class="pgp-thumb{% if page == 1 and forloop.first and single == false %} is-active{% endif %}{% if row.IsFavorite == 1 %} is-favorite{% endif %}"
         data-guid="{{ row.Guid }}"
         data-image="{{ imageGuid }}"
         data-rating="{{ stars }}"
+        data-favorite="{{ row.IsFavorite }}"
         data-width="{{ row.Width }}"
         data-height="{{ row.Height }}"
         data-stage="{% if ready %}/GetImage.ashx?guid={{ imageGuid }}&w={{ previewWidth }}&v={{ imageVersion }}{% endif %}"
@@ -329,6 +349,7 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
     {%- if stars == 0 -%}<span class="pgp-rating is-none" title="No rating">&#8856;</span>
     {%- else -%}<span class="pgp-rating" title="{{ stars }} of 5 stars">{% for i in (1..5) %}<i{% if i <= stars %} class="is-on"{% endif %}>&#9733;</i>{% endfor %}</span>
     {%- endif -%}
+    <span class="pgp-thumb-fav" title="In your favorites"><i class="ti ti-heart-filled"></i></span>
 </button>
 {%- comment -%} Build URL lives on the stage and in the details panel, not on thumbnails {%- endcomment -%}
 {%- if row.Status == 'Failed' -%}
@@ -350,6 +371,9 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
         <div class="pgp-stage-pending"><i class="ti ti-loader-2 pgp-spin"></i> Processing…</div>
         <div class="pgp-stage-caption">
             <span class="pgp-stage-name" id="pgp-stage-caption">{{ firstRow.FileName | Escape }}</span>
+            {%- assign firstFav = firstRow.IsFavorite | AsInteger | Default:0 -%}
+            <button type="button" class="pgp-fav pgp-stage-fav{% if firstFav == 1 %} is-on{% endif %}" id="pgp-stage-fav" data-guid="{{ firstRow.Guid }}"
+                    aria-pressed="{% if firstFav == 1 %}true{% else %}false{% endif %}" title="{% if firstFav == 1 %}Remove from your favorites{% else %}Add to your favorites{% endif %}"><i class="ti ti-heart"></i><i class="ti ti-heart-filled"></i></button>
             <span class="pgp-stage-rating" id="pgp-stage-rating" title="Rate this image (keys 0–5)">
                 <button type="button" class="pgp-rate-btn is-none" data-rate="0" aria-label="No rating">&#8856;</button>
                 {%- for i in (1..5) -%}
@@ -413,16 +437,20 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
         {%- assign eventCount = row.EventCount | AsInteger | Default:0 -%}
         {%- if eventCount > 0 -%}<span class="pgp-event-icon" title="{{ row.EventNames | Escape }}"><i class="ti ti-calendar-event"></i></span>{%- endif -%}
     </span>
-    {%- if longEdge > 0 -%}
+    <span class="pgp-card-foot">
+    {%- if longEdge > 0 and ready -%}
     {%- if longEdge <= lowResMaxEdge -%}<span class="pgp-res is-low" title="Low res · {{ longEdge }} px"></span>
     {%- elsif longEdge < highResMinEdge -%}<span class="pgp-res is-mid" title="Medium res · {{ longEdge }} px"></span>
     {%- else -%}<span class="pgp-res is-high" title="High res · {{ longEdge }} px"></span>
     {%- endif -%}
     {%- endif -%}
     <span class="pgp-card-name">{{ row.FileName | Escape }}</span>
+    </span>
     {%- if deleted -%}<span class="pgp-card-deleted"><i class="ti ti-trash"></i> Deleted {{ row.ModifiedDateTime | Date:'MMM d, h:mm tt' }}</span>{%- endif -%}
 </button>
 {%- comment -%} Multi-select for the batch panel (content.lava); not in the deleted view {%- endcomment -%}
+{%- assign isFav = row.IsFavorite | AsInteger | Default:0 -%}
+{%- unless deleted or row.Status == 'Failed' -%}<button type="button" class="pgp-fav pgp-card-fav{% if isFav == 1 %} is-on{% endif %}" data-guid="{{ row.Guid }}" aria-pressed="{% if isFav == 1 %}true{% else %}false{% endif %}" title="{% if isFav == 1 %}Remove from your favorites{% else %}Add to your favorites{% endif %}" aria-label="Favorite {{ row.FileName | Escape }}"><i class="ti ti-heart"></i><i class="ti ti-heart-filled"></i></button>{%- endunless -%}
 {%- unless deleted -%}<button type="button" class="pgp-select" data-guid="{{ row.Guid }}" title="Select (Shift-click selects a range)" aria-label="Select {{ row.FileName | Escape }}"><i class="ti ti-check"></i></button>{%- endunless -%}
 {%- comment -%} Build URL lives in the details panel, not on tiles {%- endcomment -%}
 {%- if row.Status == 'Failed' and deleted == false -%}

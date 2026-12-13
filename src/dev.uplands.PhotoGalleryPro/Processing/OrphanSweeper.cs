@@ -21,22 +21,24 @@ namespace dev.uplands.PhotoGalleryPro.Processing
         public int FilesDeleted { get; set; }
         public int OrphanLinks { get; set; }
         public int LinksDeleted { get; set; }
+        public int OrphanFavorites { get; set; }
+        public int FavoritesDeleted { get; set; }
         public int Errors { get; set; }
 
         public override string ToString()
         {
             if ( DryRun )
             {
-                return string.Format( "Leftovers: {0} files, {1} event links.", OrphanFiles, OrphanLinks );
+                return string.Format( "Leftovers: {0} files, {1} event links, {2} favorites.", OrphanFiles, OrphanLinks, OrphanFavorites );
             }
 
-            if ( OrphanFiles == 0 && OrphanLinks == 0 )
+            if ( OrphanFiles == 0 && OrphanLinks == 0 && OrphanFavorites == 0 )
             {
                 return "No leftovers.";
             }
 
-            return string.Format( "Removed {0} of {1} leftover files and {2} event links{3}.",
-                FilesDeleted, OrphanFiles, LinksDeleted, Errors > 0 ? string.Format( " ({0} errors, see Exception List)", Errors ) : string.Empty );
+            return string.Format( "Removed {0} of {1} leftover files, {2} event links and {4} favorites{3}.",
+                FilesDeleted, OrphanFiles, LinksDeleted, Errors > 0 ? string.Format( " ({0} errors, see Exception List)", Errors ) : string.Empty, FavoritesDeleted );
         }
     }
 
@@ -46,7 +48,8 @@ namespace dev.uplands.PhotoGalleryPro.Processing
     /// nothing about its thumbnail and mid-res files or its event links. This removes:
     ///   - files in "Photo Gallery Resized" that no photo points to (PgpThumbnail / PgpMidRes)
     ///     and whose source photo (PgpSource) no longer exists, once they are over a day old;
-    ///   - Photo Gallery Pro event links (RelatedEntity) whose photo or occurrence is gone.
+    ///   - Photo Gallery Pro event links (RelatedEntity) whose photo or occurrence is gone;
+    ///   - favorites (Following, purpose key PHOTO-GALLERY-PRO-FAVORITE) whose photo is gone.
     /// A photo that is only marked deleted still exists, so Recover keeps everything.
     /// Only the "Photo Gallery Resized" File Type is ever touched. Download interactions stay.
     /// Run by the Process Photos job at most once an hour, at most <see cref="MaxFilesPerRun"/> files a run.
@@ -152,6 +155,13 @@ WHERE re.[PurposeKey] = @p0
   AND ( NOT EXISTS ( SELECT 1 FROM [BinaryFile] b WHERE b.[Id] = re.[SourceEntityId] )
      OR NOT EXISTS ( SELECT 1 FROM [EventItemOccurrence] o WHERE o.[Id] = re.[TargetEntityId] ) )";
 
+            // Favorites whose photo is gone.
+            const string orphanFavoritesSql = @"
+FROM [Following] f
+WHERE f.[PurposeKey] = @p0
+  AND f.[EntityTypeId] = @p1
+  AND NOT EXISTS ( SELECT 1 FROM [BinaryFile] b WHERE b.[Id] = f.[EntityId] )";
+
             List<int> orphanFileIds;
             using ( var rockContext = new RockContext() )
             {
@@ -160,6 +170,9 @@ WHERE re.[PurposeKey] = @p0
 
                 result.OrphanLinks = rockContext.Database.SqlQuery<int>( "SELECT COUNT(*) " + orphanLinksSql,
                     RelatedEntityPurposeKey.EventOccurrence, binaryFileEntityType.Id, occurrenceEntityType.Id ).First();
+
+                result.OrphanFavorites = rockContext.Database.SqlQuery<int>( "SELECT COUNT(*) " + orphanFavoritesSql,
+                    FollowingPurposeKey.Favorite, binaryFileEntityType.Id ).First();
 
                 if ( dryRun )
                 {
@@ -173,6 +186,12 @@ WHERE re.[PurposeKey] = @p0
                 {
                     result.LinksDeleted = rockContext.Database.ExecuteSqlCommand( "DELETE TOP (" + MaxLinksPerRun + ") re " + orphanLinksSql,
                         RelatedEntityPurposeKey.EventOccurrence, binaryFileEntityType.Id, occurrenceEntityType.Id );
+                }
+
+                if ( result.OrphanFavorites > 0 )
+                {
+                    result.FavoritesDeleted = rockContext.Database.ExecuteSqlCommand( "DELETE TOP (" + MaxLinksPerRun + ") f " + orphanFavoritesSql,
+                        FollowingPurposeKey.Favorite, binaryFileEntityType.Id );
                 }
             }
 
