@@ -86,6 +86,9 @@ namespace dev.uplands.PhotoGalleryPro
         public const string SetupInfoRestAction = "71ecc8a8-bf8d-4833-8e8b-c5c96e817c43";
         public const string SetupStorageRestAction = "bd702141-4123-4d57-9f15-9e76739d41a6";
         public const string SetupRolesRestAction = "c981838e-adc7-437b-a92f-cf980dbe337a";
+        public const string SetupCleanupRestAction = "e5dfd38e-1d97-407a-ba88-596006a4e9ec";
+        public const string SetupDuplicatesRestAction = "5128a29c-4ce9-415c-a370-7b8186a841ea";
+        public const string SetupNotDuplicatesRestAction = "31c86406-25a2-439a-8fa1-3ada878d7eca";
 
         #endregion
 
@@ -265,10 +268,13 @@ namespace dev.uplands.PhotoGalleryPro
     /// <summary>
     /// RelatedEntity purpose keys. A photo (BinaryFile, source) links to an Event Item
     /// Occurrence (target) with one row per pair; the web files use the same literal.
+    /// Two photos the setup page's Cleanup tab marked "Not duplicates" have one row, source
+    /// the photo with the lower Id, target the other (both BinaryFile).
     /// </summary>
     public static class RelatedEntityPurposeKey
     {
         public const string EventOccurrence = "PHOTO-GALLERY-PRO-EVENT";
+        public const string NotDuplicate = "PHOTO-GALLERY-PRO-NOT-DUPLICATE";
     }
 
     /// <summary>

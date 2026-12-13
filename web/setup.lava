@@ -4,10 +4,21 @@
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Info
       POST /api/dev_uplands/PhotoGalleryPro/Setup/Storage  { Container, Save }
       POST /api/dev_uplands/PhotoGalleryPro/Setup/Roles    { Browse: [], Upload: [] }
+      GET  /api/dev_uplands/PhotoGalleryPro/Setup/Cleanup
+      GET  /api/dev_uplands/PhotoGalleryPro/Setup/Duplicates
+      POST /api/dev_uplands/PhotoGalleryPro/Setup/NotDuplicates  { A, B, Undo }
+    Three tabs (Setup · Cleanup · Permissions); the open tab is kept in the address (#cleanup).
     No Lava data is used, so the page works the same whatever Lava commands the block allows.
 {%- endcomment -%}
 <div class="pgp-setup" id="pgp-setup">
 
+    <ul class="nav nav-tabs pgp-setup-tabs" role="tablist">
+        <li role="presentation" class="active"><a href="#setup" role="tab" data-pgp-tab="setup" aria-selected="true"><i class="ti ti-settings"></i> Setup</a></li>
+        <li role="presentation"><a href="#cleanup" role="tab" data-pgp-tab="cleanup" aria-selected="false"><i class="ti ti-broom"></i> Cleanup</a></li>
+        <li role="presentation"><a href="#permissions" role="tab" data-pgp-tab="permissions" aria-selected="false"><i class="ti ti-user-shield"></i> Permissions</a></li>
+    </ul>
+
+    <div data-pgp-pane="setup" role="tabpanel">
     <div class="panel panel-block">
         <div class="panel-heading">
             <h1 class="panel-title"><i class="ti ti-clipboard-check"></i> Checklist</h1>
@@ -46,7 +57,36 @@
             <div id="pgp-setup-storage-result"></div>
         </div>
     </div>
+    </div>
 
+    <div data-pgp-pane="cleanup" role="tabpanel" class="pgp-setup-hide">
+    <div class="panel panel-block">
+        <div class="panel-heading">
+            <h1 class="panel-title"><i class="ti ti-broom"></i> Photos that need attention</h1>
+            <div class="panel-labels">
+                <button type="button" class="btn btn-xs btn-default" id="pgp-cleanup-reload"><i class="ti ti-refresh"></i> Count again</button>
+            </div>
+        </div>
+        <div class="panel-body">
+            <ul class="pgp-setup-checks pgp-cleanup-list" id="pgp-cleanup-list"><li class="text-muted">Loading…</li></ul>
+        </div>
+    </div>
+
+    <div class="panel panel-block">
+        <div class="panel-heading">
+            <h1 class="panel-title"><i class="ti ti-copy"></i> Possible duplicates <span class="badge" id="pgp-dup-count"></span></h1>
+        </div>
+        <div class="panel-body">
+            <p class="text-muted">
+                Pairs with the same file name, or the same file size and dimensions. Open a photo to compare it
+                or delete it in the gallery. Mark a pair <em>Not duplicates</em> and it won't be listed again.
+            </p>
+            <div id="pgp-dup-list"><div class="text-muted">Loading…</div></div>
+        </div>
+    </div>
+    </div>
+
+    <div data-pgp-pane="permissions" role="tabpanel" class="pgp-setup-hide">
     <div class="panel panel-block">
         <div class="panel-heading">
             <h1 class="panel-title"><i class="ti ti-user-shield"></i> Who can use the gallery</h1>
@@ -81,6 +121,7 @@
             </div>
         </div>
     </div>
+    </div>
 </div>
 
 <style>
@@ -100,6 +141,23 @@
 .pgp-setup-storage-current { margin-bottom: 12px; }
 .pgp-setup-steps { margin: 8px 0 0; padding-left: 18px; }
 .pgp-setup-hide { display: none !important; }
+.pgp-setup-tabs { margin-bottom: 16px; }
+.pgp-cleanup-list li > span { flex: 1 1 auto; }
+.pgp-cleanup-count { font-weight: 700; }
+.pgp-cleanup-action { flex: 0 0 auto; align-self: center; white-space: nowrap; }
+.pgp-dup-pair { padding: 12px 0; border-bottom: 1px solid rgba(128,128,128,.15); }
+.pgp-dup-pair:last-child { border-bottom: 0; }
+.pgp-dup-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.pgp-dup-head .pgp-dup-not { margin-left: auto; }
+.pgp-dup-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.pgp-dup-photo { display: flex; gap: 10px; min-width: 0; padding: 6px; border-radius: 8px; color: inherit; text-decoration: none; }
+.pgp-dup-photo:hover, .pgp-dup-photo:focus { background: rgba(128,128,128,.1); color: inherit; text-decoration: none; }
+.pgp-dup-thumb { flex: 0 0 140px; height: 96px; border-radius: 6px; overflow: hidden; background: rgba(128,128,128,.15); display: grid; place-items: center; }
+.pgp-dup-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pgp-dup-info { display: flex; flex-direction: column; min-width: 0; font-size: 12px; line-height: 1.5; }
+.pgp-dup-info strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pgp-dup-info .pgp-dup-desc { opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pgp-dup-done { padding: 10px 0; }
 </style>
 
 <script>
@@ -384,7 +442,166 @@
         });
     }
 
+    /* ---------- Cleanup ---------- */
+
+    var flagLabels = {
+        consent: 'Consent withdrawn', participation: 'Person no longer participating', outdated: 'Outdated',
+        quality: 'Poor quality', duplicate: 'Duplicate', other: 'Other'
+    };
+    var cleanupLoaded = false;
+
+    function galleryUrl(params) {
+        var g = info && info.GalleryPage;
+        if (!g) { return null; }
+        return (g.Route ? '/' + g.Route : '/page/' + g.Id) + '?' + params;
+    }
+
+    function cleanupRow(icon, count, title, detail, params) {
+        var url = count ? galleryUrl(params) : null;
+        return '<li><i class="ti ' + icon + '"></i><span><span class="pgp-cleanup-count">' + count.toLocaleString() + '</span> ' + title +
+            (detail ? '<span class="pgp-setup-detail">' + detail + '</span>' : '') + '</span>' +
+            (url ? '<a class="btn btn-xs btn-default pgp-cleanup-action" href="' + esc(url) + '"><i class="ti ti-photo-search"></i> Show in gallery</a>' : '') +
+            '</li>';
+    }
+
+    function renderCleanup(c) {
+        var reasons = (c.FlaggedByReason || []).map(function (r) {
+            return esc(flagLabels[r.Reason] || r.Reason) + ' (' + r.Count + ')';
+        }).join(' · ');
+        el('pgp-cleanup-list').innerHTML =
+            cleanupRow(c.Flagged ? 'ti-flag-filled text-danger' : 'ti-flag text-muted', c.Flagged,
+                c.Flagged === 1 ? 'flagged photo' : 'flagged photos',
+                (reasons ? reasons + '. ' : '') + 'Shortcodes and Insert from Gallery skip them. In the gallery, clear the flag or delete the photo.',
+                'cleanup=flagged') +
+            cleanupRow(c.Old ? 'ti-hourglass-empty text-warning' : 'ti-hourglass-empty text-muted', c.Old,
+                c.Old === 1 ? 'photo over 3 years old' : 'photos over 3 years old',
+                'Taken more than 3 years ago (or uploaded then, if there is no date taken). Shortcodes and Insert from Gallery skip them; they stay in the gallery.',
+                'cleanup=old') +
+            cleanupRow(c.NoDateTaken ? 'ti-calendar-question text-warning' : 'ti-calendar-question text-muted', c.NoDateTaken,
+                c.NoDateTaken === 1 ? 'photo with no date taken' : 'photos with no date taken',
+                'Their age counts from the upload date, so an old photo uploaded recently counts as new. Set Date taken in the photo\'s details.',
+                'cleanup=nodate') +
+            '<li class="text-muted"><i class="ti ti-photo"></i><span>' + c.Total.toLocaleString() + ' photos in the gallery (not counting deleted ones).</span></li>';
+    }
+
+    function loadCleanup() {
+        cleanupLoaded = true;
+        loadDuplicates();
+        el('pgp-cleanup-list').innerHTML = '<li class="text-muted"><i class="ti ti-loader-2 pgp-spin"></i><span>Counting…</span></li>';
+        return request('GET', 'Cleanup').then(renderCleanup).catch(function (e) {
+            el('pgp-cleanup-list').innerHTML = check('bad', 'Could not count', esc(e.message));
+        });
+    }
+
+    el('pgp-cleanup-reload').addEventListener('click', loadCleanup);
+
+    /* ---------- Possible duplicates ---------- */
+
+    function shortDate(iso) {
+        if (!iso) { return ''; }
+        var d = new Date(iso);
+        return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+    function fileSize(bytes) {
+        if (!bytes) { return ''; }
+        return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    }
+
+    function dupPhoto(p) {
+        var url = galleryUrl('photo=' + encodeURIComponent(p.Guid));
+        var dims = p.Width && p.Height ? p.Width + ' × ' + p.Height : '';
+        var thumb = p.ThumbGuid
+            ? '<img src="/GetImage.ashx?guid=' + esc(p.ThumbGuid) + '" alt="" loading="lazy">'
+            : '<i class="ti ti-photo text-muted"></i>';
+        return '<a class="pgp-dup-photo" href="' + esc(url || '#') + '" title="Open in the gallery">' +
+            '<span class="pgp-dup-thumb">' + thumb + '</span>' +
+            '<span class="pgp-dup-info"><strong>' + esc(p.FileName) + '</strong>' +
+            '<span>' + [dims, fileSize(p.FileSize)].filter(Boolean).join(' · ') + '</span>' +
+            '<span>Uploaded ' + esc(shortDate(p.Uploaded)) + '</span>' +
+            '<span>' + (p.DateTaken ? 'Taken ' + esc(shortDate(p.DateTaken)) : 'No date taken') + '</span>' +
+            (p.FlagReason ? '<span class="text-danger"><i class="ti ti-flag-filled"></i> Flagged: ' + esc(flagLabels[p.FlagReason] || p.FlagReason) + '</span>' : '') +
+            (p.Description ? '<span class="pgp-dup-desc">' + esc(p.Description) + '</span>' : '') +
+            '</span></a>';
+    }
+
+    function dupPair(pair) {
+        var why = (pair.SameName ? '<span class="label label-default">Same name</span>' : '') +
+            (pair.SameSize ? '<span class="label label-default">Same size and dimensions</span>' : '');
+        return '<div class="pgp-dup-pair" data-a="' + esc(pair.Photos[0].Guid) + '" data-b="' + esc(pair.Photos[1].Guid) + '">' +
+            '<div class="pgp-dup-head">' + why +
+            '<button type="button" class="btn btn-xs btn-default pgp-dup-not"><i class="ti ti-x"></i> Not duplicates</button></div>' +
+            '<div class="pgp-dup-photos">' + pair.Photos.map(dupPhoto).join('') + '</div></div>';
+    }
+
+    var dupTotal = 0;
+    function showDupCount() { el('pgp-dup-count').textContent = dupTotal ? dupTotal.toLocaleString() : ''; }
+
+    function loadDuplicates() {
+        el('pgp-dup-list').innerHTML = '<div class="text-muted"><i class="ti ti-loader-2 pgp-spin"></i> Looking for duplicates…</div>';
+        return request('GET', 'Duplicates').then(function (r) {
+            dupTotal = r.Total;
+            showDupCount();
+            el('pgp-dup-list').innerHTML = r.Pairs.length
+                ? r.Pairs.map(dupPair).join('') +
+                    (r.Total > r.Pairs.length ? '<p class="text-muted">Showing the newest ' + r.Pairs.length + ' of ' + r.Total.toLocaleString() + ' pairs. Resolve some, then count again for the rest.</p>' : '')
+                : '<div class="text-muted"><i class="ti ti-circle-check text-success"></i> No possible duplicates.</div>';
+        }).catch(function (e) {
+            el('pgp-dup-list').innerHTML = '<div class="alert alert-danger">' + esc(e.message) + '</div>';
+        });
+    }
+
+    el('pgp-dup-list').addEventListener('click', function (e) {
+        var not = e.target.closest('.pgp-dup-not');
+        var undo = e.target.closest('.pgp-dup-undo');
+        var pair = e.target.closest('.pgp-dup-pair');
+        if (!pair || (!not && !undo)) { return; }
+        e.preventDefault();
+        var body = { A: pair.getAttribute('data-a'), B: pair.getAttribute('data-b'), Undo: !!undo };
+        (not || undo).disabled = true;
+        request('POST', 'NotDuplicates', body).then(function () {
+            if (undo) { return loadDuplicates(); }
+            pair.dataset.html = pair.innerHTML;
+            pair.innerHTML = '<div class="pgp-dup-done text-muted"><i class="ti ti-check text-success"></i> Marked as not duplicates. ' +
+                '<button type="button" class="btn btn-link btn-xs pgp-dup-undo">Undo</button></div>';
+            dupTotal = Math.max(0, dupTotal - 1);
+            showDupCount();
+        }).catch(function (err) {
+            (not || undo).disabled = false;
+            alert(err.message);
+        });
+    });
+
+    /* ---------- Tabs ---------- */
+
+    var tabs = ['setup', 'cleanup', 'permissions'];
+    function showTab(name, keepUrl) {
+        if (tabs.indexOf(name) < 0) { name = 'setup'; }
+        root.querySelectorAll('[data-pgp-tab]').forEach(function (a) {
+            var on = a.getAttribute('data-pgp-tab') === name;
+            a.parentNode.classList.toggle('active', on);
+            a.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        root.querySelectorAll('[data-pgp-pane]').forEach(function (pane) {
+            pane.classList.toggle('pgp-setup-hide', pane.getAttribute('data-pgp-pane') !== name);
+        });
+        if (!keepUrl) {
+            history.replaceState(history.state, '', window.location.pathname + window.location.search + (name === 'setup' ? '' : '#' + name));
+        }
+        if (name === 'cleanup' && !cleanupLoaded && info) { loadCleanup(); }
+    }
+    root.querySelector('.pgp-setup-tabs').addEventListener('click', function (e) {
+        var a = e.target.closest('[data-pgp-tab]');
+        if (!a) { return; }
+        e.preventDefault();
+        showTab(a.getAttribute('data-pgp-tab'));
+    });
+    var startTab = window.location.hash.replace('#', '');
+    showTab(startTab, true);
+
     el('pgp-setup-reload').addEventListener('click', function () { load(); });
-    load();
+    load().then(function () {
+        /* The counts' links need the gallery page from Info */
+        if (!cleanupLoaded && window.location.hash === '#cleanup') { loadCleanup(); }
+    });
 })();
 </script>

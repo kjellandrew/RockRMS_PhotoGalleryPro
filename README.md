@@ -6,7 +6,7 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 - Personal favorites: a heart on each photo and a Favorites filter, kept per person (Rock Following records)
 - Upload by button or drag-and-drop, many files at once; processing runs one photo at a time
 - Duplicate file names are caught before upload: the new file and the photo already in the gallery side by side, then Skip or Upload anyway
-- Description, rating, keywords and date taken are read from the photo's XMP/IPTC/EXIF metadata
+- Description, rating, keywords and date taken are read from the photo's XMP/IPTC/EXIF metadata; editors can set or correct the date taken in the details panel
 - Edit one photo, or select many and add or remove keywords, audience and events in one go
 - Link photos to calendar event occurrences
 - Downloads in several sizes from the gallery's download dialog or a shareable staff page, each logged as an interaction
@@ -17,7 +17,7 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 - Shelf life: photos taken (or, without a date taken, uploaded) more than 3 years ago stay in the gallery but aren't used by shortcodes or Insert from Gallery
 - **Insert from Photo Gallery Pro** in Rock's HTML editor
 - Lava shortcodes for a photo, a bento grid, a banner and a public gallery page
-- A setup page with a checklist, a storage test and a role picker
+- A setup page in three tabs: Setup (checklist and storage test), Cleanup (counts of flagged photos, photos over 3 years old and photos with no date taken, each opening the gallery filtered to them; possible duplicates in pairs, by file name or by file size and dimensions, with a "Not duplicates" mark that keeps a pair off the list) and Permissions (role picker)
 
 Requires Rock v19 (built against 19.8.1, runs on 19.9) and Rock's **Azure Blob Storage** file storage provider. Uses the ImageSharp library that ships with Rock; no other assemblies are installed.
 
@@ -75,7 +75,7 @@ Default access after install:
 | RSR - Staff Workers | ✓ | |
 | RSR - Staff Like Workers | ✓ | |
 
-The setup page itself is open to Rock Administrators. Granting View on it grants setup.
+The setup page itself is open to Rock Administrators. Granting View on it grants setup, including the Cleanup tab.
 
 ### 5. Try it
 

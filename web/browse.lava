@@ -87,6 +87,11 @@ WHERE bf.BinaryFileTypeId = @filetypeid
 {%- if favoritesParam and view != 'picker' and single == false -%}{%- assign favorites = true -%}{%- endif -%}
 {%- assign favoritesFlag = 0 -%}{%- if favorites -%}{%- assign favoritesFlag = 1 -%}{%- endif -%}
 {%- assign personId = CurrentPerson.Id | Default:0 -%}
+{%- comment -%} cleanup: the setup page's Cleanup lists (grid and filmstrip only). flagged; old = taken (else
+    uploaded) over 3 years ago; nodate = no date taken. Same tests as the Setup/Cleanup REST action. {%- endcomment -%}
+{%- assign cleanup = QueryString.cleanup | Downcase | Trim | Default:'' -%}
+{%- if cleanup != 'flagged' and cleanup != 'old' and cleanup != 'nodate' -%}{%- assign cleanup = '' -%}{%- endif -%}
+{%- if view == 'picker' or view == 'events' or single or deleted -%}{%- assign cleanup = '' -%}{%- endif -%}
 
 {%- comment -%} Rating filter: rating 0-5 (blank = off), ratingop gte | eq | lte {%- endcomment -%}
 {%- assign ratingValues = '0,1,2,3,4,5' | Split:',' -%}
@@ -184,7 +189,7 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
     versions the URL, because browsers keep GetImage.ashx responses for a year and a
     reprocess replaces the content under the same GUID.
 {%- endcomment -%}
-{%- sql filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' keywordtypeid:'{{ keywordTypeId }}' audiencetypeid:'{{ audienceTypeId }}' scope:'{{ scope }}' w1:'x{{ w1 }}' w2:'x{{ w2 }}' w3:'x{{ w3 }}' w4:'x{{ w4 }}' w5:'x{{ w5 }}' keyword:'x{{ keyword }}' audience:'x{{ audience }}' event:'x{{ eventGuid }}' sort:'{{ sort }}' deleted:'{{ deletedFlag }}' rating:'x{{ rating }}' ratingop:'{{ ratingOp }}' view:'{{ view }}' guid:'x{{ singleGuid }}' favorites:'{{ favoritesFlag }}' personid:'{{ personId }}' offset:'{{ offset }}' take:'{{ take }}' -%}
+{%- sql filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' keywordtypeid:'{{ keywordTypeId }}' audiencetypeid:'{{ audienceTypeId }}' scope:'{{ scope }}' w1:'x{{ w1 }}' w2:'x{{ w2 }}' w3:'x{{ w3 }}' w4:'x{{ w4 }}' w5:'x{{ w5 }}' keyword:'x{{ keyword }}' audience:'x{{ audience }}' event:'x{{ eventGuid }}' sort:'{{ sort }}' deleted:'{{ deletedFlag }}' rating:'x{{ rating }}' ratingop:'{{ ratingOp }}' view:'{{ view }}' guid:'x{{ singleGuid }}' favorites:'{{ favoritesFlag }}' personid:'{{ personId }}' cleanup:'x{{ cleanup }}' offset:'{{ offset }}' take:'{{ take }}' -%}
 DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
 DECLARE @Attr TABLE ([Key] nvarchar(100), Id int);
 INSERT INTO @Attr ([Key], Id)
@@ -246,7 +251,7 @@ LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueide
 LEFT JOIN AttributeValue st ON st.AttributeId = @StatusAttributeId AND st.EntityId = bf.Id
 LEFT JOIN AttributeValue sd ON sd.AttributeId = @DetailAttributeId AND sd.EntityId = bf.Id
 LEFT JOIN AttributeValue fl ON fl.AttributeId = @FlagAttributeId AND fl.EntityId = bf.Id
-LEFT JOIN AttributeValue dtk ON @view = 'picker' AND dtk.AttributeId = @DateTakenAttributeId AND dtk.EntityId = bf.Id
+LEFT JOIN AttributeValue dtk ON (@view = 'picker' OR @cleanup IN ('xold', 'xnodate')) AND dtk.AttributeId = @DateTakenAttributeId AND dtk.EntityId = bf.Id
 CROSS APPLY (SELECT ISNULL(CAST(TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) AS int), 0) AS Rating) r
 -- The current person's favorite (any of their aliases)
 OUTER APPLY (
@@ -296,6 +301,10 @@ WHERE bf.BinaryFileTypeId = @filetypeid
   AND bf.IsTemporary = CAST(@deleted AS bit)
   AND (@SingleGuid IS NULL OR bf.Guid = @SingleGuid)
   AND (@favorites = '0' OR fav.Id IS NOT NULL)
+  -- The setup page's Cleanup lists
+  AND (@cleanup <> 'xflagged' OR LTRIM(RTRIM(ISNULL(fl.Value, ''))) <> '')
+  AND (@cleanup <> 'xold' OR COALESCE(TRY_CAST(NULLIF(dtk.Value, '') AS datetime2), bf.CreatedDateTime) < @OldestUsable)
+  AND (@cleanup <> 'xnodate' OR TRY_CAST(NULLIF(dtk.Value, '') AS datetime2) IS NULL)
   -- Insert from Gallery (view=picker) lists only processed photos that aren't marked Public No, aren't flagged,
   -- and were taken (else uploaded) within the last 3 years; the gallery shows them all
   AND (@view <> 'picker' OR (th.Id IS NOT NULL

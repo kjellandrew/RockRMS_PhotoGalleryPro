@@ -255,7 +255,11 @@ ORDER BY CASE WHEN l.Id IS NOT NULL THEN 0
         <dl class="pgp-meta">
             <dt>Original</dt><dd>{{ binaryfile.Width }} × {{ binaryfile.Height }} · {{ sizeMb }} MB</dd>
             <dt>Uploaded</dt><dd>{{ binaryfile.CreatedDateTime | Date:'MMM d, yyyy' }}</dd>
-            {%- if row.DateTaken != '' -%}<dt>Taken</dt><dd>{{ row.DateTaken | Date:'MMM d, yyyy h:mm tt' }}</dd>{%- endif -%}
+            {%- comment -%} A date typed in the form has no time (midnight): show the day only {%- endcomment -%}
+            {%- if row.DateTaken != '' -%}
+                {%- assign takenTime = row.DateTaken | Date:'HH:mm:ss' -%}
+                <dt>Taken</dt><dd>{% if takenTime == '00:00:00' %}{{ row.DateTaken | Date:'MMM d, yyyy' }}{% else %}{{ row.DateTaken | Date:'MMM d, yyyy h:mm tt' }}{% endif %}</dd>
+            {%- endif -%}
             {%- if ready -%}
             <dt>Thumbnail</dt><dd>{{ row.ThumbWidth }} × {{ row.ThumbHeight }} · {{ row.ThumbSize | DividedBy:1024,0 }} KB</dd>
             <dt>Mid-res</dt><dd>{% if row.MidGuid != '' %}{{ row.MidWidth }} × {{ row.MidHeight }} · {{ row.MidSize | DividedBy:1024,0 }} KB{% else %}Not needed (original is 3840 px or smaller){% endif %}</dd>
@@ -325,6 +329,26 @@ ORDER BY i.InteractionDateTime DESC;
         <div class="form-group">
             <label class="control-label" for="pgp-desc">Description</label>
             <textarea id="pgp-desc" name="description" class="form-control" rows="2">{{ binaryfile.Description | Escape }}</textarea>
+        </div>
+
+        {%- comment -%}
+            Date taken: read from the photo's metadata; editors can set or fix it. update.lava saves it
+            only when it changed (takenwas), so a time from the metadata stays when the day is kept.
+        {%- endcomment -%}
+        {%- assign takenDay = '' -%}
+        {%- if row.DateTaken != '' -%}{%- assign takenDay = row.DateTaken | Date:'yyyy-MM-dd' -%}{%- endif -%}
+        <div class="form-group pgp-taken-field">
+            <label class="control-label" for="pgp-taken">Date taken</label>
+            <input type="hidden" name="takenposted" value="1">
+            <input type="hidden" name="takenwas" value="{{ takenDay }}">
+            <input type="date" id="pgp-taken" name="taken" class="form-control" value="{{ takenDay }}" min="1900-01-01" max="{{ 'Now' | Date:'yyyy-MM-dd' }}">
+            <span class="help-block">
+                {%- if takenDay == '' -%}
+                Not in the photo's metadata. Until it's set, the photo's age counts from its upload date.
+                {%- else -%}
+                Shortcodes and Insert from Gallery skip photos taken more than 3 years ago.
+                {%- endif -%}
+            </span>
         </div>
 
         <div class="form-group">

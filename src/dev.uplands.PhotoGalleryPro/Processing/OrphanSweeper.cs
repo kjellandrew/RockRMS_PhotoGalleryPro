@@ -37,7 +37,7 @@ namespace dev.uplands.PhotoGalleryPro.Processing
                 return "No leftovers.";
             }
 
-            return string.Format( "Removed {0} of {1} leftover files, {2} event links and {4} favorites{3}.",
+            return string.Format( "Removed {0} of {1} leftover files, {2} event links and Not duplicates marks, and {4} favorites{3}.",
                 FilesDeleted, OrphanFiles, LinksDeleted, Errors > 0 ? string.Format( " ({0} errors, see Exception List)", Errors ) : string.Empty, FavoritesDeleted );
         }
     }
@@ -49,6 +49,8 @@ namespace dev.uplands.PhotoGalleryPro.Processing
     ///   - files in "Photo Gallery Resized" that no photo points to (PgpThumbnail / PgpMidRes)
     ///     and whose source photo (PgpSource) no longer exists, once they are over a day old;
     ///   - Photo Gallery Pro event links (RelatedEntity) whose photo or occurrence is gone;
+    ///   - "Not duplicates" marks (RelatedEntity, purpose key PHOTO-GALLERY-PRO-NOT-DUPLICATE)
+    ///     whose either photo is gone (counted with the event links);
     ///   - favorites (Following, purpose key PHOTO-GALLERY-PRO-FAVORITE) whose photo is gone.
     /// A photo that is only marked deleted still exists, so Recover keeps everything.
     /// Only the "Photo Gallery Resized" File Type is ever touched. Download interactions stay.
@@ -155,6 +157,15 @@ WHERE re.[PurposeKey] = @p0
   AND ( NOT EXISTS ( SELECT 1 FROM [BinaryFile] b WHERE b.[Id] = re.[SourceEntityId] )
      OR NOT EXISTS ( SELECT 1 FROM [EventItemOccurrence] o WHERE o.[Id] = re.[TargetEntityId] ) )";
 
+            // "Not duplicates" marks whose either photo is gone.
+            const string orphanNotDuplicatesSql = @"
+FROM [RelatedEntity] re
+WHERE re.[PurposeKey] = @p0
+  AND re.[SourceEntityTypeId] = @p1
+  AND re.[TargetEntityTypeId] = @p1
+  AND ( NOT EXISTS ( SELECT 1 FROM [BinaryFile] b WHERE b.[Id] = re.[SourceEntityId] )
+     OR NOT EXISTS ( SELECT 1 FROM [BinaryFile] b WHERE b.[Id] = re.[TargetEntityId] ) )";
+
             // Favorites whose photo is gone.
             const string orphanFavoritesSql = @"
 FROM [Following] f
@@ -171,6 +182,10 @@ WHERE f.[PurposeKey] = @p0
                 result.OrphanLinks = rockContext.Database.SqlQuery<int>( "SELECT COUNT(*) " + orphanLinksSql,
                     RelatedEntityPurposeKey.EventOccurrence, binaryFileEntityType.Id, occurrenceEntityType.Id ).First();
 
+                var orphanNotDuplicates = rockContext.Database.SqlQuery<int>( "SELECT COUNT(*) " + orphanNotDuplicatesSql,
+                    RelatedEntityPurposeKey.NotDuplicate, binaryFileEntityType.Id ).First();
+                result.OrphanLinks += orphanNotDuplicates;
+
                 result.OrphanFavorites = rockContext.Database.SqlQuery<int>( "SELECT COUNT(*) " + orphanFavoritesSql,
                     FollowingPurposeKey.Favorite, binaryFileEntityType.Id ).First();
 
@@ -186,6 +201,12 @@ WHERE f.[PurposeKey] = @p0
                 {
                     result.LinksDeleted = rockContext.Database.ExecuteSqlCommand( "DELETE TOP (" + MaxLinksPerRun + ") re " + orphanLinksSql,
                         RelatedEntityPurposeKey.EventOccurrence, binaryFileEntityType.Id, occurrenceEntityType.Id );
+                }
+
+                if ( orphanNotDuplicates > 0 )
+                {
+                    result.LinksDeleted += rockContext.Database.ExecuteSqlCommand( "DELETE TOP (" + MaxLinksPerRun + ") re " + orphanNotDuplicatesSql,
+                        RelatedEntityPurposeKey.NotDuplicate, binaryFileEntityType.Id );
                 }
 
                 if ( result.OrphanFavorites > 0 )

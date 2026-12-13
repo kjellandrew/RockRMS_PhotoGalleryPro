@@ -84,6 +84,13 @@
                 <span class="pgp-event-chip-name" id="pgp-event-chip-name"></span>
                 <button type="button" class="pgp-event-chip-clear" aria-label="Show all photos" title="Show all photos">&times;</button>
             </span>
+            {%- comment -%} Cleanup filter: set by a link from the setup page's Cleanup tab (cleanup=flagged|old|nodate), cleared with the chip's × {%- endcomment -%}
+            <input type="hidden" name="cleanup" id="pgp-cleanup-filter" value="">
+            <span class="pgp-event-chip pgp-cleanup-chip" id="pgp-cleanup-chip">
+                <i class="ti ti-filter"></i>
+                <span class="pgp-event-chip-name" id="pgp-cleanup-chip-name"></span>
+                <button type="button" class="pgp-cleanup-chip-clear" aria-label="Show all photos" title="Show all photos">&times;</button>
+            </span>
             <span id="pgp-count" class="pgp-count"></span>
         </div>
         <label class="btn btn-primary pgp-upload-btn" for="pgp-file-input">
@@ -842,7 +849,22 @@
             return;
         }
         if (e.target.closest('.pgp-event-chip-clear')) { setEventFilter('', ''); }
+        if (e.target.closest('.pgp-cleanup-chip-clear')) { setCleanupFilter(''); }
     });
+
+    /* Cleanup filter: the setup page's Cleanup tab links here with cleanup=…; the chip shows it and clears it */
+    var cleanupFilter = document.getElementById('pgp-cleanup-filter');
+    var cleanupChip = document.getElementById('pgp-cleanup-chip');
+    var cleanupLabels = { flagged: 'Flagged', old: 'Over 3 years old', nodate: 'No date taken' };
+    function showCleanupFilter(value) {
+        cleanupFilter.value = cleanupLabels[value] ? value : '';
+        document.getElementById('pgp-cleanup-chip-name').textContent = cleanupLabels[value] || '';
+        cleanupChip.classList.toggle('is-on', !!cleanupFilter.value);
+    }
+    function setCleanupFilter(value) {
+        showCleanupFilter(value);
+        htmx.trigger(grid, 'pgp:refresh');
+    }
 
     /* Filmstrip: a polling tile that turns ready replaces itself and loses is-active.
        Put the selection back, and show the stage image once it exists. */
@@ -1750,7 +1772,7 @@
     /* Shareable links: the search, filters, view and open photo live in the address bar.
        Defaults are left out so a plain gallery link stays plain. replaceState, so filtering
        doesn't fill the Back history. */
-    var urlKeys = ['q', 'scope', 'rating', 'ratingop', 'favorites', 'sort', 'view', 'deleted', 'event', 'eventlabel', 'photo'];
+    var urlKeys = ['q', 'scope', 'rating', 'ratingop', 'favorites', 'sort', 'view', 'deleted', 'event', 'eventlabel', 'cleanup', 'photo'];
     var filters = document.getElementById('pgp-filters');
     function field(name) { return filters.querySelector('[name="' + name + '"]'); }
     function currentPhoto() {
@@ -1778,6 +1800,7 @@
             var label = document.getElementById('pgp-event-chip-name').textContent;
             if (label) { params.set('eventlabel', label); }
         }
+        if (cleanupFilter.value) { params.set('cleanup', cleanupFilter.value); }
         var photo = currentPhoto();
         if (photo) { params.set('photo', photo); }
         var search = params.toString();
@@ -1812,6 +1835,7 @@
             document.getElementById('pgp-event-chip-name').textContent = params.get('eventlabel') || 'Event';
             eventChip.classList.add('is-on');
         }
+        showCleanupFilter((params.get('cleanup') || '').toLowerCase());
         var photo = (params.get('photo') || '').toLowerCase();
         if (/^[0-9a-f-]{36}$/.test(photo)) {
             if (view && view.value === 'filmstrip') { pendingGuid = photo; pendingPages = 0; }
@@ -1867,6 +1891,7 @@
 .pgp-view .ti { font-size: 16px; vertical-align: -2px; }
 /* What a view ignores is dimmed: Events searches event names only */
 .pgp[data-view="events"] :is(.pgp-scope, .pgp-rating-filter, .pgp-fav-toggle, .pgp-sort, .pgp-event-chip) { opacity: .4; pointer-events: none; }
+.pgp[data-view="deleted"] .pgp-cleanup-chip { opacity: .4; pointer-events: none; }
 
 /* Events view: one card per event occurrence with photos */
 .pgp-event-card {
@@ -2207,7 +2232,8 @@
 }
 .pgp-event-chip.is-on { display: inline-flex; }
 .pgp-event-chip-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pgp-event-chip-clear { border: 0; background: none; color: inherit; font-size: 16px; line-height: 1; padding: 0 4px; cursor: pointer; }
+.pgp-event-chip-clear,
+.pgp-cleanup-chip-clear { border: 0; background: none; color: inherit; font-size: 16px; line-height: 1; padding: 0 4px; cursor: pointer; }
 .pgp-event-pill.is-empty { display: none; }
 .pgp-event-pill-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pgp-event-pill-more { flex: 0 0 auto; font-weight: 400; opacity: .8; }

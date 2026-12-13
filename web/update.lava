@@ -12,6 +12,37 @@
 {%- assign publicIn = Form.ispublic | Trim | Default:'' | Downcase -%}
 {%- assign eventsIn = Form.events | Remove:"'" | Default:'' -%}
 {%- assign eventsPosted = Form.eventsposted | Default:'' -%}
+{%- comment -%}
+    Date taken (yyyy-MM-dd from the details form's date input). Saved only when the form sent it (takenposted)
+    and it differs from takenwas, the day the form showed; blank clears it. It must be a real
+    date, not in the future. Stored like the metadata import's, as an ISO date and time.
+{%- endcomment -%}
+{%- assign takenIn = Form.taken | Trim | Default:'' -%}
+{%- assign takenWas = Form.takenwas | Trim | Default:'' -%}
+{%- assign takenChanged = false -%}
+{%- assign takenValue = '' -%}
+{%- assign takenError = '' -%}
+{%- assign takenPosted = Form.takenposted | Default:'' -%}
+{%- if takenPosted == '1' and takenIn != takenWas -%}
+    {%- assign takenChanged = true -%}
+    {%- if takenIn != '' -%}
+        {%- assign takenDate = takenIn | AsDateTime -%}
+        {%- assign takenCheck = takenDate | Date:'yyyy-MM-dd' -%}
+        {%- if takenDate == null or takenCheck != takenIn -%}
+            {%- assign takenError = 'Date taken must be a real date.' -%}
+        {%- else -%}
+            {%- assign takenYear = takenDate | Date:'yyyy' | AsInteger -%}
+            {%- assign takenDaysAgo = takenDate | DateDiff:'Now','d' | AsInteger -%}
+            {%- if takenDaysAgo < 0 -%}
+                {%- assign takenError = "Date taken can't be in the future." -%}
+            {%- elsif takenYear < 1900 -%}
+                {%- assign takenError = 'Date taken must be 1900 or later.' -%}
+            {%- else -%}
+                {%- assign takenValue = takenIn | Append:'T00:00:00' -%}
+            {%- endif -%}
+        {%- endif -%}
+    {%- endif -%}
+{%- endif -%}
 {%- assign personAliasId = CurrentPerson.PrimaryAliasId | Default:0 -%}
 
 {%- comment -%} The file must belong to this File Type and be live; also its current IsPublic value {%- endcomment -%}
@@ -101,7 +132,9 @@ WHERE DefinedTypeId = @dt
 {%- endcomment -%}
 {%- assign saveSuccess = false -%}
 {%- assign saveError = '' -%}
-{%- if fileRowCount == 1 -%}
+{%- if fileRowCount == 1 and takenError != '' -%}
+    {%- assign saveError = takenError -%}
+{%- elsif fileRowCount == 1 -%}
     {%- modifybinaryfile id:'{{ fileGuid }}' -%}
         [[ attribute key:'PgpKeywords' ]]{{ keywordValue }}[[ endattribute ]]
         [[ attribute key:'PgpAudience' ]]{{ audienceValue }}[[ endattribute ]]
@@ -110,6 +143,20 @@ WHERE DefinedTypeId = @dt
     {%- assign saveSuccess = ModifyResult.Success -%}
     {%- assign saveError = ModifyResult.ErrorMessage -%}
     {%- assign saveValidation = ModifyResult.ValidationErrors -%}
+
+    {%- comment -%}
+        Date Taken in its own command, only when it changed: Lava tags inside an entity command
+        don't decide which [[ attribute ]] blocks run, and writing it on every save could undo a
+        date the metadata import stored meanwhile.
+    {%- endcomment -%}
+    {%- if saveSuccess and takenChanged -%}
+        {%- modifybinaryfile id:'{{ fileGuid }}' -%}
+            [[ attribute key:'PgpDateTaken' ]]{{ takenValue }}[[ endattribute ]]
+        {%- endmodifybinaryfile -%}
+        {%- assign saveSuccess = ModifyResult.Success -%}
+        {%- assign saveError = ModifyResult.ErrorMessage -%}
+        {%- assign saveValidation = ModifyResult.ValidationErrors -%}
+    {%- endif -%}
 
     {%- if saveSuccess -%}
         {%- assign descriptionParam = description | Replace:"'","&#39;" -%}
@@ -166,7 +213,8 @@ WHERE NOT EXISTS (
 <div class="alert alert-warning">Image not found.</div>
 {%- elsif saveSuccess -%}
 <div class="pgp-saved"><i class="ti ti-check"></i> Saved</div>
-{%- if newKeywordsIn != '' -%}
+{%- comment -%} New keywords and a new date taken change what the panel shows: reload it {%- endcomment -%}
+{%- if newKeywordsIn != '' or takenChanged -%}
 <div hx-get="^/photo-gallery-pro/detail?guid={{ fileGuid }}&saved=1" hx-trigger="load" hx-target="#pgp-detail"></div>
 {%- endif -%}
 {%- else -%}
