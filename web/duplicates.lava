@@ -1,0 +1,41 @@
+{%- comment -%}
+    Duplicate file names (endpoint duplicates, POST, Application Edit; migration 19).
+    Before an upload the gallery posts names = the files' names as Rock will store them,
+    separated by "/". Rock's uploader keeps only letters, digits, "." and "_" in a stored
+    file name (FileUploader.ashx ScrubFileName + ReplaceSpecialCharacters), and the page
+    applies the same rule before asking, so a name here never has a quote in it.
+    Reply: a JSON array, newest first, of photos in the Pro File Type (not deleted) with one
+    of those names: name (lowercase, to match on), fileName (as stored), guid, thumb (thumbnail Guid or null), width, height,
+    size (bytes), uploaded (yyyy-MM-dd), description. An error reply is not JSON; the page
+    then uploads without the check.
+{%- endcomment -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign resizedTypeId = ConfigurationRigging.ResizedFileTypeId -%}
+{%- assign namesIn = Form.names | Default:'' | RegExReplace:'[^0-9A-Za-z._/]','' | Truncate:60000,'' -%}
+{%- if namesIn == '' -%}[]{%- else -%}
+{%- sql names:'x{{ namesIn }}' filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' -%}
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE EntityTypeId = @BinaryFileEntityTypeId
+    AND EntityTypeQualifierColumn = 'BinaryFileTypeId' AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10)) AND [Key] = 'PgpThumbnail');
+DECLARE @Wanted TABLE (Name nvarchar(255));
+INSERT INTO @Wanted (Name)
+SELECT DISTINCT value FROM STRING_SPLIT(SUBSTRING(@names, 2, 60000), '/') WHERE value <> '';
+SELECT (
+    SELECT TOP 500 LOWER(bf.FileName) AS name, bf.FileName AS fileName,
+           LOWER(CAST(bf.Guid AS varchar(36))) AS guid,
+           LOWER(CAST(th.Guid AS varchar(36))) AS thumb,
+           bf.Width AS width, bf.Height AS height, bf.FileSize AS size,
+           CONVERT(varchar(10), bf.CreatedDateTime, 23) AS uploaded,
+           bf.Description AS description
+    FROM BinaryFile bf WITH (NOLOCK)
+    INNER JOIN @Wanted n ON n.Name = bf.FileName
+    LEFT JOIN AttributeValue thv WITH (NOLOCK) ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = bf.Id
+    LEFT JOIN BinaryFile th WITH (NOLOCK) ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @resizedtypeid
+    WHERE bf.BinaryFileTypeId = @filetypeid AND bf.IsTemporary = 0
+    ORDER BY bf.CreatedDateTime DESC
+    FOR JSON PATH, INCLUDE_NULL_VALUES
+) AS Json;
+{%- endsql -%}
+{%- assign row = results | First -%}
+{{- row.Json | Default:'[]' -}}
+{%- endif -%}

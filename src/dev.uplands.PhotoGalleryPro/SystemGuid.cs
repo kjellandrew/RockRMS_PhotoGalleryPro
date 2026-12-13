@@ -105,6 +105,8 @@ namespace dev.uplands.PhotoGalleryPro
         public const string RestoreEndpoint = "49a29b59-2583-46f4-ae5f-57a63b88d233";
         /// <summary>Endpoint batch (POST, migration 8): adds or removes keywords, audience and events on many photos, sets Public.</summary>
         public const string BatchEndpoint = "779962a7-afb9-444d-a20a-2bca4973793e";
+        /// <summary>Endpoint duplicates (POST, migration 19): photos already in the gallery with the same file names, checked before upload.</summary>
+        public const string DuplicatesEndpoint = "6f71bfa0-bfef-4241-a182-aca6a32df661";
 
         public const string AppExecuteViewEditorsAuth = "1c380856-1816-4622-9235-fdbd65c19c4d";
         public const string AppExecuteViewRockAdminAuth = "9647a694-56d1-481a-b960-b41b491cee13";

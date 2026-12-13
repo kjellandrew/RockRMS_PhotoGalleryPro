@@ -4,6 +4,7 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 
 - Grid and filmstrip views, search, keyword / audience / event filters, star ratings
 - Upload by button or drag-and-drop, many files at once; processing runs one photo at a time
+- Duplicate file names are caught before upload: the new file and the photo already in the gallery side by side, then Skip or Upload anyway
 - Description, rating, keywords and date taken are read from the photo's XMP/IPTC/EXIF metadata
 - Edit one photo, or select many and add or remove keywords, audience and events in one go
 - Link photos to calendar event occurrences

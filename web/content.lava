@@ -460,11 +460,165 @@
         queueList.insertBefore(row, queueList.firstChild);
     }
 
+    /* Duplicate file names. Rock stores an uploaded file's name with only letters, digits, "."
+       and "_" (FileUploader.ashx: ScrubFileName, then ReplaceSpecialCharacters("_")), so the
+       name is worked out here the same way and compared with what is already in the gallery. */
+    var duplicatesUrl = '/api/v2/lava-app/1/{{ appSlug }}/duplicates';
+    function storedName(name) {
+        return String(name).split(/[\\/]/).pop()
+            .replace(/[\x00-\x1f"<>|:*?]/g, '')
+            .replace(/ /g, '_')
+            .replace(/[#()&%]/g, '')
+            .replace(/[^0-9A-Za-z._]/g, '_');
+    }
+    function findDuplicates(files) {
+        var names = files.map(function (f) { return storedName(f.name); }).filter(Boolean);
+        return fetch(duplicatesUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                'X-Helix-CSRF-Protection': 'true',
+                'HX-Request': 'true'
+            },
+            body: new URLSearchParams({ names: names.join('/') }).toString()
+        }).then(function (response) {
+            if (!response.ok) { throw new Error('Duplicate check failed (' + response.status + ')'); }
+            return response.text();
+        }).then(function (text) {
+            var byName = {};
+            JSON.parse(text.trim() || '[]').forEach(function (photo) {
+                (byName[photo.name] = byName[photo.name] || []).push(photo);
+            });
+            return byName;
+        });
+    }
+    function fileSizeText(bytes) {
+        if (!(bytes > 0)) { return ''; }
+        if (bytes < 1024 * 1024) { return Math.max(1, Math.round(bytes / 1024)) + ' KB'; }
+        return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+    }
+    function shortDate(isoDay) {
+        var p = String(isoDay || '').split('-');
+        if (p.length !== 3) { return ''; }
+        return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+    var previewableTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp'];
+
+    /* One dialog per flagged file: Skip file (the default, also Esc) or Upload anyway, with
+       "do the same for the rest" when more are waiting. Resolves { action, all }. */
+    function askDuplicate(item, remaining) {
+        return new Promise(function (resolve) {
+            var file = item.file;
+            var match = item.matches[0];
+            var sameSize = item.matches.some(function (m) { return m.size === file.size; });
+            var preview = previewableTypes.indexOf((file.type || '').toLowerCase()) >= 0 ? URL.createObjectURL(file) : '';
+            var hint;
+            if (!match) {
+                hint = 'Another file in this upload has the same name.';
+            } else if (sameSize) {
+                hint = '<strong>Same name and same file size.</strong> This is almost certainly a photo that’s already in the gallery.';
+            } else {
+                hint = 'A photo with this name is already in the gallery, but its file size is different. It may be a different photo, or an edited copy of the same one.';
+            }
+            var html = '<div class="pgp-dup"><p class="pgp-dup-hint">' + hint + '</p><div class="pgp-dup-compare">' +
+                '<figure class="pgp-dup-item"><div class="pgp-dup-img">' +
+                (preview ? '<img src="' + preview + '" alt="">' : '<i class="ti ti-photo"></i>') +
+                '</div><figcaption><strong>New file</strong><span class="pgp-dup-name">' + escapeHtml(file.name) + '</span>' +
+                '<span class="pgp-dup-meta"><span class="pgp-dup-dims"></span>' + fileSizeText(file.size) + '</span></figcaption></figure>';
+            if (match) {
+                html += '<figure class="pgp-dup-item"><div class="pgp-dup-img">' +
+                    (match.thumb ? '<img src="/GetImage.ashx?guid=' + match.thumb + '&w=320" alt="">' : '<i class="ti ti-photo"></i>') +
+                    '</div><figcaption><strong>In the gallery</strong><span class="pgp-dup-name">' + escapeHtml(match.fileName || match.name) + '</span>' +
+                    '<span class="pgp-dup-meta">' + (match.width && match.height ? match.width + ' × ' + match.height + ' · ' : '') +
+                    fileSizeText(match.size) + '</span>' +
+                    '<span class="pgp-dup-meta">Uploaded ' + shortDate(match.uploaded) + '</span>' +
+                    (item.matches.length > 1 ? '<span class="pgp-dup-meta">and ' + (item.matches.length - 1) + ' more with this name</span>' : '') +
+                    '</figcaption></figure>';
+            }
+            html += '</div>';
+            if (remaining > 0) {
+                html += '<label class="pgp-dup-all"><input type="checkbox"> Do the same for the next ' + remaining +
+                    ' file' + (remaining === 1 ? '' : 's') + ' with a duplicate name</label>';
+            }
+            html += '</div>';
+
+            var done = false;
+            function finish(action) {
+                if (done) { return; }
+                done = true;
+                var all = dialog.find('.pgp-dup-all input').prop('checked') === true;
+                if (preview) { URL.revokeObjectURL(preview); }
+                resolve({ action: action, all: all });
+            }
+            var dialog = bootbox.dialog({
+                title: match ? 'Already in the gallery' : 'Same name twice',
+                message: html,
+                onEscape: function () { finish('skip'); },
+                buttons: {
+                    upload: { label: 'Upload anyway', className: 'btn-default', callback: function () { finish('upload'); } },
+                    skip: { label: 'Skip file', className: 'btn-primary', callback: function () { finish('skip'); } }
+                }
+            });
+            dialog.on('hidden.bs.modal', function () { finish('skip'); });
+            if (preview) {
+                var probe = new Image();
+                probe.onload = function () { dialog.find('.pgp-dup-dims').text(probe.naturalWidth + ' × ' + probe.naturalHeight + ' · '); };
+                probe.src = preview;
+            }
+        });
+    }
+
+    /* Before anything uploads: files whose names are already in the gallery (or twice in this
+       upload) are asked about one at a time. If the check itself fails, everything uploads. */
+    async function reviewDuplicates(images) {
+        if (!window.bootbox) { return { upload: images, skipped: [] }; }
+        var byName;
+        try {
+            byName = await findDuplicates(images);
+        } catch (error) {
+            if (window.console) { console.warn('[pgp] duplicate check failed; uploading without it', error); }
+            return { upload: images, skipped: [] };
+        }
+        var seen = {};
+        var flagged = [];
+        images.forEach(function (file) {
+            var key = storedName(file.name).toLowerCase();
+            var matches = byName[key] || [];
+            if (matches.length || seen[key]) { flagged.push({ file: file, matches: matches }); }
+            seen[key] = true;
+        });
+        var skip = [];
+        var remembered = null;
+        for (var i = 0; i < flagged.length; i++) {
+            var choice = remembered || await askDuplicate(flagged[i], flagged.length - i - 1);
+            if (choice.all) { remembered = { action: choice.action, all: true }; }
+            if (choice.action === 'skip') { skip.push(flagged[i].file); }
+        }
+        return {
+            upload: images.filter(function (f) { return skip.indexOf(f) < 0; }),
+            skipped: skip
+        };
+    }
+    function skipRow(file) {
+        var row = document.createElement('div');
+        row.className = 'pgp-queue-item is-skipped';
+        row.innerHTML = '<span class="pgp-queue-name"></span><span class="pgp-queue-state">Skipped: duplicate file name</span>';
+        row.querySelector('.pgp-queue-name').textContent = file.name;
+        queueList.insertBefore(row, queueList.firstChild);
+    }
     async function uploadAll(files) {
         var all = Array.prototype.slice.call(files);
         var images = all.filter(isSupported);
         var rejected = all.filter(function (f) { return !isSupported(f); });
         if (!all.length) { return; }
+
+        var skipped = [];
+        if (images.length) {
+            var review = await reviewDuplicates(images);
+            images = review.upload;
+            skipped = review.skipped;
+        }
 
         /* A new batch replaces a finished one in the tray */
         if (!queue.classList.contains('is-busy')) { queueList.innerHTML = ''; }
@@ -477,12 +631,20 @@
         var uploaded = 0;
         var failed = 0;
         rejected.forEach(rejectRow);
+        skipped.forEach(skipRow);
+        var skippedText = skipped.length ? ' · ' + skipped.length + ' skipped' : '';
         if (!images.length) {
             queue.classList.remove('is-busy');
             queueClose.disabled = false;
             queueTotal.value = 0;
-            queueTitle.textContent = 'Nothing uploaded · ' + rejected.length + ' file' + (rejected.length === 1 ? '' : 's') + ' not supported';
-            queue.classList.add('has-errors');
+            queueTitle.textContent = 'Nothing uploaded' + skippedText +
+                (rejected.length ? ' · ' + rejected.length + ' file' + (rejected.length === 1 ? '' : 's') + ' not supported' : '');
+            queue.classList.toggle('has-errors', rejected.length > 0);
+            if (!rejected.length) {
+                setTimeout(function () {
+                    if (!queue.classList.contains('is-busy')) { queue.hidden = true; }
+                }, 5000);
+            }
             return;
         }
 
@@ -500,7 +662,7 @@
 
         queue.classList.remove('is-busy');
         queueClose.disabled = false;
-        queueTitle.textContent = uploaded + ' uploaded · processing' + (failed ? ' · ' + failed + ' failed' : '') +
+        queueTitle.textContent = uploaded + ' uploaded · processing' + skippedText + (failed ? ' · ' + failed + ' failed' : '') +
             (rejected.length ? ' · ' + rejected.length + ' not supported' : '');
         queue.classList.toggle('has-errors', failed > 0 || rejected.length > 0);
 
@@ -1581,6 +1743,7 @@
 .pgp-queue-state { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pgp-queue-item.is-warning { border-color: var(--color-warning-strong, #e58600); }
 .pgp-queue-item.is-warning .pgp-queue-state { color: var(--color-warning-strong, #e58600); white-space: normal; }
+.pgp-queue-item.is-skipped .pgp-queue-state { color: var(--color-interface-medium, #8b8ba7); white-space: normal; }
 
 /* Keywords typed in the details panel are saved lowercase */
 .pgp-newkeywords { text-transform: lowercase; }
@@ -1885,6 +2048,18 @@
 .pgp-dl-size.is-started .ti { color: var(--color-success-strong, #3c763d); }
 .pgp-dl-note { margin: 10px 0 0; font-size: 13px; opacity: .8; }
 .pgp-dl-modal .pgp-dl-note:first-child { margin: 0 0 10px; }
+
+/* Duplicate file name dialog (upload) */
+.pgp-dup-hint { margin: 0 0 14px; }
+.pgp-dup-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.pgp-dup-item { margin: 0; min-width: 0; }
+.pgp-dup-img { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden;
+    background: var(--color-interface-softer, #f0f0f5); color: var(--color-interface-medium, #8b8ba7); font-size: 32px; }
+.pgp-dup-img img { width: 100%; height: 100%; object-fit: contain; }
+.pgp-dup-item figcaption { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-size: 13px; }
+.pgp-dup-name { overflow-wrap: anywhere; }
+.pgp-dup-meta { color: var(--color-interface-medium, #8b8ba7); }
+.pgp-dup-all { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; font-weight: normal; }
 /* Details rollup */
 .pgp-meta-wrap { margin: 8px 0 12px; font-size: 13px; }
 .pgp-meta-wrap > summary { cursor: pointer; width: max-content; opacity: .8; list-style: none; }
