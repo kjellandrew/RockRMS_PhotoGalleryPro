@@ -1873,6 +1873,17 @@
     .pgp-body:has(.pgp-detail:not(:empty)) .pgp-grid { margin-right: 0; }
 }
 .pgp-edit .chosen-container { margin-bottom: 6px; }
+/* Chosen's typing box sets no color, so while it has focus the browser's default (near-black)
+   shows; in dark mode that matched the background. Text in the theme's color. Chosen puts
+   its placeholder ("Choose audiences") in the value with class "default" and keeps that class
+   while typing, so it's muted only when the picker isn't active. */
+#pgp-detail .chosen-container .search-field input.chosen-search-input {
+    color: var(--color-interface-strongest, #0a0a0a) !important;
+    -webkit-text-fill-color: currentColor;
+}
+#pgp-detail .chosen-container:not(.chosen-container-active) .search-field input.chosen-search-input.default {
+    color: var(--color-interface-medium, #8b8ba7) !important;
+}
 
 /* Build URL button on grid cards and filmstrip thumbnails (sibling of the tile button) */
 .pgp-card-wrap { position: relative; display: flex; }
