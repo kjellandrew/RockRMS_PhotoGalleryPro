@@ -1,0 +1,32 @@
+{%- comment -%}
+    unflag (POST, Application Edit): clears a photo's flag (reason, note, flagged by, flagged at).
+    In:  guid. Out: <div data-pgp-unflag data-guid> (read by content.lava), else the error text.
+{%- endcomment -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign fileGuid = Form.guid | Remove:"'" | Trim | Default:'' -%}
+
+{%- sql guid:'x{{ fileGuid }}' filetypeid:'{{ fileTypeId }}' return:'fileRows' -%}
+SELECT TOP 1 Id FROM BinaryFile
+WHERE Guid = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier)
+  AND BinaryFileTypeId = @filetypeid;
+{%- endsql -%}
+{%- assign fileRowCount = fileRows | Size -%}
+
+{%- assign unflagSuccess = false -%}
+{%- assign unflagError = 'photo not found' -%}
+{%- if fileRowCount == 1 -%}
+    {%- modifybinaryfile id:'{{ fileGuid }}' -%}
+        [[ attribute key:'PgpFlagReason' ]][[ endattribute ]]
+        [[ attribute key:'PgpFlagNote' ]][[ endattribute ]]
+        [[ attribute key:'PgpFlaggedBy' ]][[ endattribute ]]
+        [[ attribute key:'PgpFlaggedDateTime' ]][[ endattribute ]]
+    {%- endmodifybinaryfile -%}
+    {%- assign unflagSuccess = ModifyResult.Success -%}
+    {%- assign unflagError = ModifyResult.ErrorMessage | Default:'unknown error' -%}
+{%- endif -%}
+
+{%- if unflagSuccess -%}
+<div data-pgp-unflag data-guid="{{ fileGuid | Escape }}"></div>
+{%- else -%}
+<div class="alert alert-danger">Flag not cleared: {{ unflagError | Escape }}</div>
+{%- endif -%}

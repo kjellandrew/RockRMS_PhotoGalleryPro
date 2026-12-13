@@ -192,7 +192,7 @@ SELECT [Key], Id FROM Attribute
 WHERE EntityTypeId = @BinaryFileEntityTypeId
   AND EntityTypeQualifierColumn = 'BinaryFileTypeId'
   AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10))
-  AND [Key] IN ('PgpKeywords', 'PgpAudience', 'PgpRating', 'PgpIsPublic', 'PgpThumbnail', 'PgpMidRes', 'PgpStatus', 'PgpStatusDetail');
+  AND [Key] IN ('PgpKeywords', 'PgpAudience', 'PgpRating', 'PgpIsPublic', 'PgpThumbnail', 'PgpMidRes', 'PgpStatus', 'PgpStatusDetail', 'PgpFlagReason', 'PgpDateTaken');
 DECLARE @KeywordsAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpKeywords');
 DECLARE @AudienceAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpAudience');
 DECLARE @RatingAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpRating');
@@ -201,6 +201,9 @@ DECLARE @ThumbAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpThumbnai
 DECLARE @MidAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpMidRes');
 DECLARE @StatusAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatus');
 DECLARE @DetailAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatusDetail');
+DECLARE @FlagAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpFlagReason');
+DECLARE @DateTakenAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpDateTaken');
+DECLARE @OldestUsable datetime2 = DATEADD(year, -3, GETDATE());
 
 DECLARE @KeywordValue nvarchar(100) = SUBSTRING(@keyword, 2, 100);
 DECLARE @AudienceValue nvarchar(100) = SUBSTRING(@audience, 2, 100);
@@ -229,6 +232,7 @@ SELECT bf.Id, bf.Guid, bf.FileName, bf.Description, bf.Width, bf.Height, bf.Crea
        FORMAT(et.StartsOn, 'MMM d, yyyy') AS EventDate,
        ev.EventNames,
        CASE WHEN fav.Id IS NULL THEN 0 ELSE 1 END AS IsFavorite,
+       LTRIM(RTRIM(ISNULL(fl.Value, ''))) AS FlagReason,
        COUNT(*) OVER () AS TotalCount
 FROM BinaryFile bf
 LEFT JOIN AttributeValue kw ON kw.AttributeId = @KeywordsAttributeId AND kw.EntityId = bf.Id
@@ -241,6 +245,8 @@ LEFT JOIN AttributeValue mdv ON mdv.AttributeId = @MidAttributeId AND mdv.Entity
 LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueidentifier) AND md.BinaryFileTypeId = @resizedtypeid
 LEFT JOIN AttributeValue st ON st.AttributeId = @StatusAttributeId AND st.EntityId = bf.Id
 LEFT JOIN AttributeValue sd ON sd.AttributeId = @DetailAttributeId AND sd.EntityId = bf.Id
+LEFT JOIN AttributeValue fl ON fl.AttributeId = @FlagAttributeId AND fl.EntityId = bf.Id
+LEFT JOIN AttributeValue dtk ON @view = 'picker' AND dtk.AttributeId = @DateTakenAttributeId AND dtk.EntityId = bf.Id
 CROSS APPLY (SELECT ISNULL(CAST(TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) AS int), 0) AS Rating) r
 -- The current person's favorite (any of their aliases)
 OUTER APPLY (
@@ -290,8 +296,12 @@ WHERE bf.BinaryFileTypeId = @filetypeid
   AND bf.IsTemporary = CAST(@deleted AS bit)
   AND (@SingleGuid IS NULL OR bf.Guid = @SingleGuid)
   AND (@favorites = '0' OR fav.Id IS NOT NULL)
-  -- Insert from Gallery (view=picker) lists only processed photos not marked Public No; the gallery shows them all
-  AND (@view <> 'picker' OR (th.Id IS NOT NULL AND LOWER(LTRIM(RTRIM(ISNULL(pub.Value, '')))) NOT IN ('false', 'no', 'f', 'n', '0')))
+  -- Insert from Gallery (view=picker) lists only processed photos that aren't marked Public No, aren't flagged,
+  -- and were taken (else uploaded) within the last 3 years; the gallery shows them all
+  AND (@view <> 'picker' OR (th.Id IS NOT NULL
+       AND LOWER(LTRIM(RTRIM(ISNULL(pub.Value, '')))) NOT IN ('false', 'no', 'f', 'n', '0')
+       AND LTRIM(RTRIM(ISNULL(fl.Value, ''))) = ''
+       AND COALESCE(TRY_CAST(NULLIF(dtk.Value, '') AS datetime2), bf.CreatedDateTime) >= @OldestUsable))
   AND (@AudienceValue = '' OR ',' + ISNULL(aud.Value, '') + ',' LIKE '%,' + @AudienceValue + ',%')
   AND (@EventFilter = 0 OR EXISTS (
       SELECT 1 FROM RelatedEntity re
@@ -324,8 +334,9 @@ WHERE bf.BinaryFileTypeId = @filetypeid
                  AND re.TargetEntityTypeId = @OccurrenceEntityTypeId
                  AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
                  AND REPLACE(ei.Name, '''', '') LIKE '%' + w.W + '%'))
-        OR (@scope IN ('description', 'all') AND REPLACE(bf.Description, '''', '') LIKE '%' + w.W + '%')
-        OR (@scope = 'all' AND REPLACE(bf.FileName, '''', '') LIKE '%' + w.W + '%')))
+        -- ISNULL: a blank (NULL) description must count as no match, not as unknown (which let every such photo through)
+        OR (@scope IN ('description', 'all') AND REPLACE(ISNULL(bf.Description, ''), '''', '') LIKE '%' + w.W + '%')
+        OR (@scope = 'all' AND REPLACE(ISNULL(bf.FileName, ''), '''', '') LIKE '%' + w.W + '%')))
 ORDER BY
   CASE WHEN @deleted = '1' THEN bf.ModifiedDateTime END DESC,
   CASE WHEN @sort = 'name' THEN bf.FileName END ASC,
@@ -434,6 +445,7 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
     {%- else -%}<span class="pgp-rating" title="{{ stars }} of 5 stars">{% for i in (1..5) %}<i{% if i <= stars %} class="is-on"{% endif %}>&#9733;</i>{% endfor %}</span>
     {%- endif -%}
     <span class="pgp-thumb-fav" title="In your favorites"><i class="ti ti-heart-filled"></i></span>
+    {%- if row.FlagReason != '' -%}<span class="pgp-thumb-flag" title="Flagged: shortcodes and Insert from Gallery don't use it"><i class="ti ti-flag-filled"></i></span>{%- endif -%}
 </button>
 {%- comment -%} Build URL lives on the stage and in the details panel, not on thumbnails {%- endcomment -%}
 {%- if row.Status == 'Failed' -%}
@@ -529,6 +541,7 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
     {%- endif -%}
     {%- endif -%}
     <span class="pgp-card-name">{{ row.FileName | Escape }}</span>
+    {%- if row.FlagReason != '' -%}<span class="pgp-card-flag" title="Flagged: shortcodes and Insert from Gallery don't use it"><i class="ti ti-flag-filled"></i></span>{%- endif -%}
     </span>
     {%- if deleted -%}<span class="pgp-card-deleted"><i class="ti ti-trash"></i> Deleted {{ row.ModifiedDateTime | Date:'MMM d, h:mm tt' }}</span>{%- endif -%}
 </button>

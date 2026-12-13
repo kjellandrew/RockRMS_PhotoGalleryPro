@@ -13,6 +13,8 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 - Shareable links: the gallery's address keeps the search, filters, view and open photo, so a link reopens the same collection
 - Tabler icons, like Rock's own UI (Rock drops FontAwesome in v21)
 - Soft delete, one photo or a whole selection, with Undo and recovery until Rock's cleanup job purges the files
+- Flagging: anyone who can browse flags a photo with a reason (consent withdrawn, person no longer participating, outdated, poor quality, duplicate, other); people who can upload and edit clear the flag or delete the photo
+- Shelf life: photos taken (or, without a date taken, uploaded) more than 3 years ago stay in the gallery but aren't used by shortcodes or Insert from Gallery
 - **Insert from Photo Gallery Pro** in Rock's HTML editor
 - Lava shortcodes for a photo, a bento grid, a banner and a public gallery page
 - A setup page with a checklist, a storage test and a role picker
@@ -104,13 +106,13 @@ The details panel's link builder makes these URLs (fit or crop, width, height, f
 
 ### Insert from Photo Gallery Pro
 
-Every HTML editor on the internal site (HTML Content blocks, content channel items) gets a toolbar button that opens the gallery: search, filter by rating, pick a photo, choose a size and alt text, and it inserts an `<img>` at the cursor. In code view it inserts at the editor's cursor; with a photo selected in the editor it replaces that photo. The image uses the mid-res copy, so Rock never resizes an original for a page. Only processed photos not marked *Public: No* are listed, and only people with Browse access see any.
+Every HTML editor on the internal site (HTML Content blocks, content channel items) gets a toolbar button that opens the gallery: search, filter by rating, pick a photo, choose a size and alt text, and it inserts an `<img>` at the cursor. In code view it inserts at the editor's cursor; with a photo selected in the editor it replaces that photo. The image uses the mid-res copy, so Rock never resizes an original for a page. Only processed photos that aren't marked *Public: No*, aren't flagged and are under 3 years old are listed, and only people with Browse access see any.
 
 Not covered: editors inside iframe dialogs, and Obsidian (TinyMCE) editors.
 
 ### Lava shortcodes
 
-Each picks from processed photos that are not marked *Public: No*, at random on every render, and serves the mid-res copy with a `srcset`. Full parameter lists are in **Admin Tools → CMS → Lava Shortcodes**.
+Each picks from processed photos that aren't marked *Public: No*, aren't flagged and are under 3 years old (date taken, else upload date), at random on every render, and serves the mid-res copy with a `srcset`. Full parameter lists are in **Admin Tools → CMS → Lava Shortcodes**.
 
 | Shortcode | What it shows |
 |---|---|

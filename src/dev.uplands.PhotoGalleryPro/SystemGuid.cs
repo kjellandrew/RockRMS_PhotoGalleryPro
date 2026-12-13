@@ -34,6 +34,10 @@ namespace dev.uplands.PhotoGalleryPro
         public const string MidResAttribute = "e05e356d-f369-4659-8c30-31b6d93a236f";
         public const string StatusAttribute = "ec88cad7-7989-470b-8d79-3e2dce11c728";
         public const string StatusDetailAttribute = "9baf57b5-6680-4c06-b7fd-14f54e98afb7";
+        public const string FlagReasonAttribute = "65a136b2-d4f7-4623-aefb-fe2d9ba014bf";
+        public const string FlagNoteAttribute = "c140fa70-99de-41ac-b364-677537d51c92";
+        public const string FlaggedByAttribute = "2560134b-4c56-4428-9f53-d2554db6b164";
+        public const string FlaggedDateTimeAttribute = "122774a7-ea06-4acb-ad9b-a8e1f7f63280";
 
         #endregion
 
@@ -109,6 +113,12 @@ namespace dev.uplands.PhotoGalleryPro
         public const string DuplicatesEndpoint = "6f71bfa0-bfef-4241-a182-aca6a32df661";
         /// <summary>Endpoint favorite (POST, migration 20): adds or removes the current person's favorite on a photo.</summary>
         public const string FavoriteEndpoint = "88a03d91-55f5-4d5c-847c-a39c6d5de1ef";
+
+        /// <summary>Endpoint "flag" (Application View): anyone who can browse flags a photo.</summary>
+        public const string FlagEndpoint = "89dd02e2-6c21-466c-ba9d-0eb5352a4291";
+
+        /// <summary>Endpoint "unflag" (Application Edit): clears a photo's flag.</summary>
+        public const string UnflagEndpoint = "a19e6955-35af-40cc-940f-4d1464820ffd";
 
         public const string AppExecuteViewEditorsAuth = "1c380856-1816-4622-9235-fdbd65c19c4d";
         public const string AppExecuteViewRockAdminAuth = "9647a694-56d1-481a-b960-b41b491cee13";
@@ -238,6 +248,12 @@ namespace dev.uplands.PhotoGalleryPro
         public const string MidRes = "PgpMidRes";
         public const string Status = "PgpStatus";
         public const string StatusDetail = "PgpStatusDetail";
+
+        /// <summary>Flag: reason key (consent, participation, outdated, quality, duplicate, other); blank = not flagged.</summary>
+        public const string FlagReason = "PgpFlagReason";
+        public const string FlagNote = "PgpFlagNote";
+        public const string FlaggedBy = "PgpFlaggedBy";
+        public const string FlaggedDateTime = "PgpFlaggedDateTime";
 
         /// <summary>On a resized file: the GUID of the original it was made from.</summary>
         public const string Source = "PgpSource";

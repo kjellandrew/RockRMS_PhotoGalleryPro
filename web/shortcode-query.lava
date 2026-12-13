@@ -78,6 +78,10 @@ DECLARE @RatingAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '61e567b
 DECLARE @PublicAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '2b975e68-9aa5-46be-a2fe-c43a3cc18c22');
 DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '03523789-e61d-4a53-92e6-f9d08e8f4c8e');
 DECLARE @MidAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'e05e356d-f369-4659-8c30-31b6d93a236f');
+DECLARE @FlagAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '65a136b2-d4f7-4623-aefb-fe2d9ba014bf');
+DECLARE @DateTakenAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'c908006a-f8a5-4a60-b33a-48ee53050ef6');
+-- Shelf life: photos taken (else uploaded) more than 3 years ago aren't used
+DECLARE @OldestUsable datetime2 = DATEADD(year, -3, GETDATE());
 DECLARE @KeywordTypeId int = (SELECT TOP 1 TRY_CAST(Value AS int) FROM AttributeQualifier WHERE AttributeId = @KeywordsAttributeId AND [Key] = 'definedtype');
 DECLARE @AudienceTypeId int = (SELECT TOP 1 TRY_CAST(Value AS int) FROM AttributeQualifier WHERE AttributeId = @AudienceAttributeId AND [Key] = 'definedtype');
 
@@ -120,6 +124,8 @@ LEFT JOIN AttributeValue kw ON kw.AttributeId = @KeywordsAttributeId AND kw.Enti
 LEFT JOIN AttributeValue aud ON aud.AttributeId = @AudienceAttributeId AND aud.EntityId = bf.Id
 LEFT JOIN AttributeValue rt ON rt.AttributeId = @RatingAttributeId AND rt.EntityId = bf.Id
 LEFT JOIN AttributeValue pub ON pub.AttributeId = @PublicAttributeId AND pub.EntityId = bf.Id
+LEFT JOIN AttributeValue fl ON fl.AttributeId = @FlagAttributeId AND fl.EntityId = bf.Id
+LEFT JOIN AttributeValue dtk ON dtk.AttributeId = @DateTakenAttributeId AND dtk.EntityId = bf.Id
 CROSS APPLY (SELECT ISNULL(CAST(TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) AS int), 0) AS Rating) r
 CROSS APPLY (
     SELECT CASE WHEN md.Id IS NOT NULL THEN md.Guid ELSE bf.Guid END AS Guid,
@@ -131,6 +137,9 @@ WHERE bf.BinaryFileTypeId = @FileTypeId
   AND bf.IsTemporary = 0
   -- Public No hides a photo from the site (no value: the default, Yes)
   AND LOWER(LTRIM(RTRIM(ISNULL(pub.Value, '')))) NOT IN ('false', 'no', 'f', 'n', '0')
+  -- Not flagged, and taken (else uploaded) within the last 3 years
+  AND LTRIM(RTRIM(ISNULL(fl.Value, ''))) = ''
+  AND COALESCE(TRY_CAST(NULLIF(dtk.Value, '') AS datetime2), bf.CreatedDateTime) >= @OldestUsable
   AND (
       -- One photo by Guid: the gallery's, its thumbnail's or its mid-res copy's
       (@PickGuid IS NOT NULL AND (bf.Guid = @PickGuid OR th.Guid = @PickGuid OR md.Guid = @PickGuid))

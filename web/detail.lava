@@ -25,7 +25,8 @@ SELECT [Key], Id FROM Attribute
 WHERE EntityTypeId = @BinaryFileEntityTypeId
   AND EntityTypeQualifierColumn = 'BinaryFileTypeId'
   AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10))
-  AND [Key] IN ('PgpThumbnail', 'PgpMidRes', 'PgpStatus', 'PgpStatusDetail', 'PgpDateTaken');
+  AND [Key] IN ('PgpThumbnail', 'PgpMidRes', 'PgpStatus', 'PgpStatusDetail', 'PgpDateTaken',
+                'PgpFlagReason', 'PgpFlagNote', 'PgpFlaggedBy', 'PgpFlaggedDateTime');
 
 SELECT TOP 1 bf.Id, bf.IsTemporary, bf.ModifiedDateTime,
        ISNULL(LOWER(CAST(th.Guid AS varchar(36))), '') AS ThumbGuid,
@@ -38,7 +39,15 @@ SELECT TOP 1 bf.Id, bf.IsTemporary, bf.ModifiedDateTime,
        CASE WHEN ISJSON(sd.Value) = 1 THEN JSON_VALUE(sd.Value, '$.Error') END AS StatusError,
        CASE WHEN ISJSON(sd.Value) = 1 THEN JSON_VALUE(sd.Value, '$.Metadata') END AS StatusMetadata,
        CASE WHEN ISJSON(sd.Value) = 1 THEN JSON_VALUE(sd.Value, '$.Finished') END AS StatusFinished,
-       ISNULL(dt.Value, '') AS DateTaken
+       ISNULL(dt.Value, '') AS DateTaken,
+       LTRIM(RTRIM(ISNULL(fr.Value, ''))) AS FlagReason,
+       ISNULL(fn.Value, '') AS FlagNote,
+       ISNULL(ISNULL(NULLIF(fp.NickName, ''), fp.FirstName) + ' ' + fp.LastName, '') AS FlaggedByName,
+       ISNULL(fd.Value, '') AS FlaggedDateTime,
+       -- Shelf life: taken (else uploaded) more than 3 years ago, so shortcodes and the picker skip it
+       CASE WHEN COALESCE(TRY_CAST(NULLIF(dt.Value, '') AS datetime2), bf.CreatedDateTime) < DATEADD(year, -3, GETDATE()) THEN 1 ELSE 0 END AS IsOld,
+       CASE WHEN TRY_CAST(NULLIF(dt.Value, '') AS datetime2) IS NULL THEN 'uploaded' ELSE 'taken' END AS AgeBasis,
+       COALESCE(TRY_CAST(NULLIF(dt.Value, '') AS datetime2), bf.CreatedDateTime) AS AgeDate
 FROM BinaryFile bf
 LEFT JOIN AttributeValue thv ON thv.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpThumbnail') AND thv.EntityId = bf.Id
 LEFT JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @resizedtypeid
@@ -47,6 +56,12 @@ LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueide
 LEFT JOIN AttributeValue st ON st.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatus') AND st.EntityId = bf.Id
 LEFT JOIN AttributeValue sd ON sd.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatusDetail') AND sd.EntityId = bf.Id
 LEFT JOIN AttributeValue dt ON dt.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpDateTaken') AND dt.EntityId = bf.Id
+LEFT JOIN AttributeValue fr ON fr.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpFlagReason') AND fr.EntityId = bf.Id
+LEFT JOIN AttributeValue fn ON fn.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpFlagNote') AND fn.EntityId = bf.Id
+LEFT JOIN AttributeValue fb ON fb.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpFlaggedBy') AND fb.EntityId = bf.Id
+LEFT JOIN PersonAlias fpa ON fpa.Guid = TRY_CAST(NULLIF(fb.Value, '') AS uniqueidentifier)
+LEFT JOIN Person fp ON fp.Id = fpa.PersonId
+LEFT JOIN AttributeValue fd ON fd.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpFlaggedDateTime') AND fd.EntityId = bf.Id
 WHERE bf.Guid = @FileGuid
   AND bf.BinaryFileTypeId = @filetypeid;
 {%- endsql -%}
@@ -58,6 +73,17 @@ WHERE bf.Guid = @FileGuid
 {%- assign imageGuid = row.MidGuid | Default:guid -%}
 {%- assign imageVersion = row.MidVersion | Default:row.ThumbVersion -%}
 {%- assign status = row.Status | Default:'Pending' -%}
+{%- comment -%} Flag: a blank reason means not flagged {%- endcomment -%}
+{%- assign flagReason = row.FlagReason | Default:'' -%}
+{%- case flagReason -%}
+    {%- when 'consent' -%}{%- assign flagLabel = 'Consent withdrawn' -%}
+    {%- when 'participation' -%}{%- assign flagLabel = 'Person no longer participating' -%}
+    {%- when 'outdated' -%}{%- assign flagLabel = 'Outdated' -%}
+    {%- when 'quality' -%}{%- assign flagLabel = 'Poor quality' -%}
+    {%- when 'duplicate' -%}{%- assign flagLabel = 'Duplicate' -%}
+    {%- when 'other' -%}{%- assign flagLabel = 'Other' -%}
+    {%- else -%}{%- assign flagLabel = flagReason -%}
+{%- endcase -%}
 
 {%- comment -%} Preview: the mid-res (or small original); a placeholder until the thumbnail exists {%- endcomment -%}
 {%- capture preview -%}
@@ -175,6 +201,11 @@ ORDER BY CASE WHEN l.Id IS NOT NULL THEN 0
                 <span class="pgp-save-label"><i class="ti ti-device-floppy"></i></span>
                 <span class="pgp-save-busy"><i class="ti ti-loader-2 pgp-spin"></i></span>
             </button>
+            {%- if flagReason == '' -%}
+            <button type="button" class="btn btn-default btn-sm pgp-flag-open pgp-icon-btn"
+                    title="Flag this photo (consent withdrawn, outdated, poor quality…)" aria-label="Flag"
+                    data-guid="{{ binaryfile.Guid }}" data-name="{{ binaryfile.FileName | Escape }}"><i class="ti ti-flag"></i></button>
+            {%- endif -%}
             <button type="button" class="btn btn-default btn-sm pgp-detail-download pgp-icon-btn"
                     title="Download (pick a size; downloads are logged)" aria-label="Download"
                     data-name="{{ binaryfile.FileName | Escape }}" data-link="{{ downloadLink | Escape }}"><i class="ti ti-download"></i></button>
@@ -198,6 +229,25 @@ ORDER BY CASE WHEN l.Id IS NOT NULL THEN 0
     {%- endunless -%}
 
     {{ preview }}
+
+    {%- assign isOld = row.IsOld | AsInteger | Default:0 -%}
+    {%- if isOld == 1 and isDeleted == false -%}
+    <div class="alert alert-warning pgp-old-note">
+        <i class="ti ti-hourglass-empty"></i> Over 3 years old ({{ row.AgeBasis }} {{ row.AgeDate | Date:'MMM d, yyyy' }}). Shortcodes and Insert from Gallery don't use it.
+    </div>
+    {%- endif -%}
+
+    {%- if flagReason != '' and isDeleted == false -%}
+    {%- comment -%} Flagged: shortcodes and Insert from Gallery skip it until the flag is cleared or the photo deleted {%- endcomment -%}
+    <div class="alert alert-danger pgp-flag-note">
+        <div class="pgp-flag-note-body">
+            <strong><i class="ti ti-flag-filled"></i> Flagged: {{ flagLabel | Escape }}</strong>
+            {%- if row.FlagNote != '' -%}<div class="pgp-flag-note-text">{{ row.FlagNote | Escape | NewlineToBr }}</div>{%- endif -%}
+            <small>{% if row.FlaggedByName != '' %}{{ row.FlaggedByName | Escape }}{% else %}Someone{% endif %}{% if row.FlaggedDateTime != '' %}, {{ row.FlaggedDateTime | Date:'MMM d, yyyy h:mm tt' }}{% endif %}. Shortcodes and Insert from Gallery don't use it. Clear the flag to put it back, or delete the photo.</small>
+        </div>
+        <button type="button" class="btn btn-default btn-xs pgp-unflag" data-guid="{{ binaryfile.Guid }}"><i class="ti ti-flag-off"></i> Clear flag</button>
+    </div>
+    {%- endif -%}
 
     {%- comment -%} Details rollup: file facts and the download log, closed by default {%- endcomment -%}
     <details class="pgp-meta-wrap">

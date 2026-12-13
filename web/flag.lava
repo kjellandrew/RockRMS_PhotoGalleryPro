@@ -1,0 +1,71 @@
+{%- comment -%}
+    flag (POST, Application View): anyone who can browse flags a photo.
+    In:  guid, reason (consent | participation | outdated | quality | duplicate | other), note
+         (required for other; at most 500 characters).
+    Saves PgpFlagReason, PgpFlagNote, PgpFlaggedBy (the current person) and PgpFlaggedDateTime.
+    A photo that is already flagged keeps its first flag.
+    Out: <div data-pgp-flag="saved|exists" data-guid> (read by content.lava), else the error text.
+{%- endcomment -%}
+{%- assign fileTypeId = ConfigurationRigging.FileTypeId -%}
+{%- assign fileGuid = Form.guid | Remove:"'" | Trim | Default:'' -%}
+{%- assign reason = Form.reason | Trim | Downcase | Default:'' -%}
+{%- assign reasons = 'consent,participation,outdated,quality,duplicate,other' | Split:',' -%}
+{%- comment -%} The note goes inside a [[ attribute ]] block, so [[ and ]] are removed; Lava in it is never run {%- endcomment -%}
+{%- assign note = Form.note | Default:'' | Replace:'[[','' | Replace:']]','' | Trim | Truncate:500,'' -%}
+{%- assign personAliasGuid = CurrentPerson.PrimaryAlias.Guid | Default:'' -%}
+{%- assign flaggedAt = 'Now' | Date:'yyyy-MM-ddTHH:mm:ss' -%}
+
+{%- comment -%} The photo must be live in this File Type; also its current flag {%- endcomment -%}
+{%- sql guid:'x{{ fileGuid }}' filetypeid:'{{ fileTypeId }}' return:'fileRows' -%}
+SELECT TOP 1 bf.Id, ISNULL(fr.Value, '') AS FlagReason
+FROM BinaryFile bf
+LEFT JOIN Attribute a ON a.[Key] = 'PgpFlagReason'
+     AND a.EntityTypeId = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile')
+     AND a.EntityTypeQualifierColumn = 'BinaryFileTypeId'
+     AND a.EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10))
+LEFT JOIN AttributeValue fr ON fr.AttributeId = a.Id AND fr.EntityId = bf.Id
+WHERE bf.Guid = TRY_CAST(SUBSTRING(@guid, 2, 100) AS uniqueidentifier)
+  AND bf.BinaryFileTypeId = @filetypeid
+  AND bf.IsTemporary = 0;
+{%- endsql -%}
+{%- assign fileRowCount = fileRows | Size -%}
+{%- assign fileRow = fileRows | First -%}
+{%- assign currentReason = fileRow.FlagReason | Trim | Default:'' -%}
+
+{%- assign validReason = false -%}
+{%- if reasons contains reason -%}{%- assign validReason = true -%}{%- endif -%}
+{%- assign flagError = '' -%}
+{%- if fileRowCount != 1 -%}
+    {%- assign flagError = 'Not flagged: photo not found.' -%}
+{%- elsif personAliasGuid == '' -%}
+    {%- assign flagError = 'Sign in to flag a photo.' -%}
+{%- elsif validReason == false -%}
+    {%- assign flagError = 'Not flagged: choose a reason.' -%}
+{%- elsif reason == 'other' and note == '' -%}
+    {%- assign flagError = 'Not flagged: add a note for Other.' -%}
+{%- endif -%}
+
+{%- assign flagState = '' -%}
+{%- if flagError == '' and currentReason != '' -%}
+    {%- assign flagState = 'exists' -%}
+{%- elsif flagError == '' -%}
+    {%- modifybinaryfile id:'{{ fileGuid }}' -%}
+        [[ attribute key:'PgpFlagReason' ]]{{ reason }}[[ endattribute ]]
+        [[ attribute key:'PgpFlagNote' ]]{{ note }}[[ endattribute ]]
+        [[ attribute key:'PgpFlaggedBy' ]]{{ personAliasGuid }}[[ endattribute ]]
+        [[ attribute key:'PgpFlaggedDateTime' ]]{{ flaggedAt }}[[ endattribute ]]
+    {%- endmodifybinaryfile -%}
+    {%- assign flagSuccess = ModifyResult.Success -%}
+    {%- assign modifyError = ModifyResult.ErrorMessage -%}
+    {%- if flagSuccess -%}
+        {%- assign flagState = 'saved' -%}
+    {%- else -%}
+        {%- assign flagError = 'Not flagged: ' | Append:modifyError | Default:'Not flagged.' -%}
+    {%- endif -%}
+{%- endif -%}
+
+{%- if flagState != '' -%}
+<div data-pgp-flag="{{ flagState }}" data-guid="{{ fileGuid | Escape }}"></div>
+{%- else -%}
+<div class="alert alert-danger">{{ flagError | Escape }}</div>
+{%- endif -%}

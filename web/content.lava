@@ -1200,6 +1200,97 @@
         });
     }
 
+    /* Flagging: anyone who can browse flags a photo with a reason (flag endpoint, Application
+       View); people who can upload and edit clear it (unflag endpoint, Application Edit). A flagged
+       photo is kept out of shortcodes and Insert from Gallery. */
+    var flagUrl = '/api/v2/lava-app/1/{{ appSlug }}/flag';
+    var unflagUrl = '/api/v2/lava-app/1/{{ appSlug }}/unflag';
+    var flagReasons = [
+        ['consent', 'Consent withdrawn'],
+        ['participation', 'Person no longer participating'],
+        ['outdated', 'Outdated'],
+        ['quality', 'Poor quality'],
+        ['duplicate', 'Duplicate'],
+        ['other', 'Other']
+    ];
+    function afterFlagChange(guid) {
+        loadDetail(guid);
+        refreshTile(guid);
+    }
+    function askFlag(guid, name) {
+        var html = '<div class="pgp-flag-form">' +
+            '<p>A flagged photo stays in the gallery, but shortcodes and Insert from Gallery stop using it ' +
+            'until someone who can edit clears the flag or deletes the photo.</p>' +
+            '<div class="pgp-flag-reasons" role="radiogroup" aria-label="Reason">' +
+            flagReasons.map(function (r) {
+                /* Rock's theme draws the radio from .label-text (the native input is hidden) */
+                return '<div class="radio"><label><input type="radio" name="pgp-flag-reason" value="' + r[0] + '">' +
+                    '<span class="label-text">' + escapeHtml(r[1]) + '</span></label></div>';
+            }).join('') +
+            '</div>' +
+            '<label class="control-label" for="pgp-flag-note-input">Note <span class="pgp-flag-note-hint">(optional)</span></label>' +
+            '<textarea id="pgp-flag-note-input" class="form-control" rows="3" maxlength="500"></textarea>' +
+            '<div class="pgp-flag-error text-danger"></div>' +
+            '</div>';
+        var dialog = bootbox.dialog({
+            title: 'Flag ' + escapeHtml(name || 'this photo'),
+            message: html,
+            buttons: {
+                cancel: { label: 'Cancel', className: 'btn-default' },
+                ok: {
+                    label: '<i class="ti ti-flag"></i> Flag photo',
+                    className: 'btn-danger',
+                    callback: function () {
+                        var checked = dialog.find('input[name="pgp-flag-reason"]:checked');
+                        var reason = checked.length ? checked.val() : '';
+                        var note = dialog.find('#pgp-flag-note-input').val().trim();
+                        var error = dialog.find('.pgp-flag-error');
+                        if (!reason) { error.text('Choose a reason.'); return false; }
+                        if (reason === 'other' && !note) { error.text('Add a note for Other.'); dialog.find('#pgp-flag-note-input').trigger('focus'); return false; }
+                        var button = dialog.find('.modal-footer .btn-danger').prop('disabled', true);
+                        error.text('');
+                        postForm(flagUrl, { guid: guid, reason: reason, note: note }, '[data-pgp-flag]').then(function (reply) {
+                            dialog.modal('hide');
+                            afterFlagChange(guid);
+                            if (reply.getAttribute('data-pgp-flag') === 'exists') { bootbox.alert('Someone already flagged this photo.'); }
+                        }).catch(function (e) {
+                            button.prop('disabled', false);
+                            error.text(e && e.message ? e.message : 'Flagging failed.');
+                        });
+                        return false;
+                    }
+                }
+            }
+        });
+        /* Other needs a note */
+        dialog.on('change', 'input[name="pgp-flag-reason"]', function () {
+            dialog.find('.pgp-flag-note-hint').text(this.value === 'other' ? '(required)' : '(optional)');
+        });
+        /* Enter in the note box would reach Rock's page form through the modal */
+        dialog.on('keydown', function (e) { e.stopPropagation(); });
+    }
+    document.addEventListener('click', function (e) {
+        var open = e.target.closest('.pgp-flag-open');
+        if (open) {
+            e.preventDefault();
+            askFlag(open.dataset.guid, open.dataset.name);
+            return;
+        }
+        var clear = e.target.closest('.pgp-unflag');
+        if (!clear) { return; }
+        e.preventDefault();
+        var guid = clear.dataset.guid;
+        clear.disabled = true;
+        postForm(unflagUrl, { guid: guid }, '[data-pgp-unflag]').then(function () {
+            afterFlagChange(guid);
+        }).catch(function (error) {
+            clear.disabled = false;
+            var text = error && error.message ? error.message : 'Clearing the flag failed.';
+            if (/\((401|403)\b/.test(text)) { text = 'Only people who can upload and edit can clear a flag.'; }
+            reportFailure({ target: grid }, text);
+        });
+    });
+
     /* Favorites: the heart on cards and the filmstrip stage. Saved per person at once; the
        hearts change first and go back if saving fails. */
     var favoriteUrl = '/api/v2/lava-app/1/{{ appSlug }}/favorite';
@@ -2045,6 +2136,23 @@
     background: rgba(0,0,0,.55); pointer-events: none; }
 .pgp-thumb.is-favorite .pgp-thumb-fav { display: flex; }
 .pgp-fav-toggle:has(input:checked) .ti-heart { color: #e5484d; }
+
+/* Flags: a red flag in the card's name bar and on filmstrip thumbnails (bottom right);
+   the notice and Flag dialog in the details panel */
+.pgp-card-flag { flex: 0 0 auto; color: #e5484d; font-size: 13px; line-height: 1; }
+.pgp-thumb-flag { position: absolute; bottom: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 10px; color: #e5484d;
+    background: rgba(0,0,0,.55); pointer-events: none; }
+.pgp-flag-note { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; margin: 12px 0; }
+.pgp-flag-note-body { min-width: 0; }
+.pgp-flag-note-text { margin-top: 4px; overflow-wrap: anywhere; }
+.pgp-flag-note small { display: block; margin-top: 4px; opacity: .85; }
+.pgp-flag-note .pgp-unflag { flex: 0 0 auto; white-space: nowrap; }
+.pgp-flag-reasons { margin: 0 0 12px; }
+.pgp-flag-reasons .radio { margin: 4px 0; }
+.pgp-flag-error { margin-top: 8px; }
+.pgp-flag-error:empty { display: none; }
+.pgp-old-note { margin: 12px 0; padding: 8px 12px; font-size: 13px; }
 .pgp-res.is-low { background: #d32f2f; }
 .pgp-res.is-mid { background: #f9a825; }
 .pgp-res.is-high { background: #2e7d32; }
