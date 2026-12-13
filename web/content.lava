@@ -66,22 +66,17 @@
                 <option value="oldest">Oldest</option>
                 <option value="name">Name</option>
             </select>
-            <div class="btn-group pgp-view"
+            {%- comment -%} Views: grid, filmstrip, events (one card per linked event) and deleted (recover) {%- endcomment -%}
+            <div class="btn-group pgp-view" role="radiogroup" aria-label="View"
                  hx-get="^/{{ appSlug }}/browse"
                  hx-trigger="change"
                  hx-target="#pgp-grid"
                  hx-include="#pgp-filters">
-                <label class="btn btn-default"><input type="radio" name="view" value="grid" checked> <i class="ti ti-layout-grid"></i> Grid</label>
-                <label class="btn btn-default"><input type="radio" name="view" value="filmstrip"> <i class="ti ti-movie"></i> Filmstrip</label>
+                <label class="btn btn-default" title="Grid"><input type="radio" name="view" value="grid" checked><i class="ti ti-layout-grid"></i><span class="sr-only">Grid</span></label>
+                <label class="btn btn-default" title="Filmstrip"><input type="radio" name="view" value="filmstrip"><i class="ti ti-movie"></i><span class="sr-only">Filmstrip</span></label>
+                <label class="btn btn-default" title="Events"><input type="radio" name="view" value="events"><i class="ti ti-calendar-event"></i><span class="sr-only">Events</span></label>
+                <label class="btn btn-default" title="Deleted photos. Recover them until Rock's cleanup job removes them, about a day after deletion"><input type="radio" name="view" value="deleted"><i class="ti ti-trash"></i><span class="sr-only">Deleted</span></label>
             </div>
-            <label class="btn btn-default pgp-toggle" title="Deleted images can be recovered until Rock's cleanup job removes them, about a day after deletion">
-                <input type="checkbox" name="deleted" value="1" class="pgp-deleted-input"
-                       hx-get="^/{{ appSlug }}/browse"
-                       hx-trigger="change"
-                       hx-target="#pgp-grid"
-                       hx-include="#pgp-filters">
-                <i class="ti ti-trash"></i> Recover
-            </label>
             {%- comment -%} Event filter: set by the filmstrip's event pill, cleared with the chip's × {%- endcomment -%}
             <input type="hidden" name="event" id="pgp-event-filter" value="">
             <span class="pgp-event-chip" id="pgp-event-chip">
@@ -1151,9 +1146,9 @@
             reportFailure({ target: grid }, error && error.message ? error.message : 'Undo failed.');
         });
     }
-    /* Selection is for the grid only: switching to filmstrip or the deleted view clears it */
+    /* Selection is for the grid only: switching to any other view clears it */
     document.getElementById('pgp-filters').addEventListener('change', function (e) {
-        if ((e.target.name === 'view' && e.target.value !== 'grid') || e.target.name === 'deleted') { setSelection([]); }
+        if (e.target.name === 'view' && e.target.value !== 'grid') { setSelection([]); }
     });
 
     document.body.addEventListener('htmx:afterSettle', function (e) {
@@ -1494,10 +1489,30 @@
         if (ready && panel && !(form && form.dataset.dirty)) { loadDetail(panel.dataset.guid); }
     });
 
-    /* Recently deleted: switching lists closes the open panel */
+    /* Views. The gallery root carries data-view, so the toolbar can dim what a view ignores.
+       Going to or from Deleted, or to Events, closes the open panel (it belongs to the other list). */
+    var galleryRoot = document.querySelector('.pgp');
+    var searchInput = document.querySelector('.pgp-search');
+    function setViewState(value) {
+        var previous = galleryRoot.dataset.view || 'grid';
+        galleryRoot.dataset.view = value;
+        searchInput.placeholder = value === 'events' ? 'Search events' : 'Search';
+        if (previous !== value && (value === 'deleted' || previous === 'deleted' || value === 'events')) {
+            document.getElementById('pgp-detail').innerHTML = '';
+        }
+    }
     document.addEventListener('change', function (e) {
-        if (!e.target.matches('.pgp-deleted-input')) { return; }
-        document.getElementById('pgp-detail').innerHTML = '';
+        if (e.target.name === 'view' && e.target.closest('.pgp-view')) { setViewState(e.target.value); }
+    });
+
+    /* Events view: a card shows that event's photos in the grid (search text was for event names, so it's cleared) */
+    document.addEventListener('click', function (e) {
+        var card = e.target.closest('.pgp-event-card');
+        if (!card) { return; }
+        document.querySelector('.pgp-view input[value="grid"]').checked = true;
+        setViewState('grid');
+        searchInput.value = '';
+        setEventFilter(card.dataset.eventGuid, card.dataset.eventLabel);
     });
 
     /* Image URL builder */
@@ -1667,7 +1682,6 @@
         if (field('favorites').checked) { params.set('favorites', '1'); }
         if (field('sort').value !== 'newest') { params.set('sort', field('sort').value); }
         if (view && view.value !== 'grid') { params.set('view', view.value); }
-        if (field('deleted').checked) { params.set('deleted', '1'); }
         if (eventFilter.value) {
             params.set('event', eventFilter.value);
             var label = document.getElementById('pgp-event-chip-name').textContent;
@@ -1696,9 +1710,10 @@
         setSelect(field('ratingop'), params.get('ratingop'));
         var rating = params.get('rating');
         if (rating !== null && /^[0-5]$/.test(rating)) { ratingFilterValue.value = rating; paintRatingFilter(); }
-        var view = filters.querySelector('[name="view"][value="' + (params.get('view') === 'filmstrip' ? 'filmstrip' : 'grid') + '"]');
-        if (view) { view.checked = true; }
-        field('deleted').checked = params.get('deleted') === '1';
+        var viewValue = params.get('view');
+        if (['grid', 'filmstrip', 'events', 'deleted'].indexOf(viewValue) < 0) { viewValue = params.get('deleted') === '1' ? 'deleted' : 'grid'; }
+        var view = filters.querySelector('[name="view"][value="' + viewValue + '"]');
+        if (view) { view.checked = true; setViewState(viewValue); }
         field('favorites').checked = params.get('favorites') === '1';
         var eventGuid = (params.get('event') || '').toLowerCase();
         if (/^[0-9a-f-]{36}$/.test(eventGuid)) {
@@ -1757,6 +1772,32 @@
 
 /* View toggle */
 .pgp-view { display: inline-flex; flex: 0 0 auto; }
+.pgp-view .btn { padding-left: 10px; padding-right: 10px; }
+.pgp-view .ti { font-size: 16px; vertical-align: -2px; }
+/* What a view ignores is dimmed: Events searches event names only */
+.pgp[data-view="events"] :is(.pgp-scope, .pgp-rating-filter, .pgp-fav-toggle, .pgp-sort, .pgp-event-chip) { opacity: .4; pointer-events: none; }
+
+/* Events view: one card per event occurrence with photos */
+.pgp-event-card {
+    display: flex; flex-direction: column; padding: 0; overflow: hidden; text-align: left; cursor: pointer;
+    border: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 6px;
+    background: var(--color-interface-softest, #fff); color: var(--color-interface-strong, #3d444d);
+}
+.pgp-event-card:hover, .pgp-event-card:focus-visible { border-color: var(--color-interface-medium, #8b8ba7); outline: none; }
+.pgp-event-card-media {
+    display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3;
+    background: var(--color-interface-soft, #d9d9e3); color: var(--color-interface-medium, #8b8ba7); font-size: 32px;
+}
+.pgp-event-card-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pgp-event-card-body { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; min-width: 0; }
+.pgp-event-card-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgp-event-card-meta { font-size: 12px; color: var(--color-interface-medium, #8b8ba7); }
+
+/* Empty deleted view */
+.pgp-empty-fun { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 48px 12px; text-align: center; }
+.pgp-empty-fun .ti { font-size: 40px; color: var(--color-interface-medium, #8b8ba7); }
+.pgp-empty-fun strong { font-size: 18px; color: var(--color-interface-strong, #3d444d); }
+.pgp-empty-fun small { font-size: 13px; color: var(--color-interface-medium, #8b8ba7); }
 .pgp-view label, .pgp-toggle { margin: 0; white-space: nowrap; }
 .pgp-toggle { flex: 0 0 auto; }
 .pgp-view input, .pgp-toggle input { position: absolute; opacity: 0; pointer-events: none; }

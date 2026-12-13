@@ -70,11 +70,15 @@ WHERE bf.BinaryFileTypeId = @filetypeid
 {%- assign eventGuid = QueryString.event | Remove:"'" | Trim | Default:'' -%}
 {%- assign sort = QueryString.sort | Default:'newest' -%}
 {%- if sort != 'oldest' and sort != 'name' -%}{%- assign sort = 'newest' -%}{%- endif -%}
+{%- comment -%} view: grid, filmstrip, events (one card per linked event), deleted (= grid of deleted photos), picker {%- endcomment -%}
 {%- assign view = QueryString.view | Default:'grid' -%}
-{%- if view != 'filmstrip' and view != 'picker' -%}{%- assign view = 'grid' -%}{%- endif -%}
+{%- assign deletedView = false -%}
+{%- if view == 'deleted' -%}{%- assign deletedView = true -%}{%- assign view = 'grid' -%}{%- endif -%}
+{%- if view != 'filmstrip' and view != 'picker' and view != 'events' -%}{%- assign view = 'grid' -%}{%- endif -%}
 {%- assign deleted = false -%}
 {%- assign deletedParam = QueryString.deleted | AsBoolean -%}
-{%- if deletedParam -%}{%- assign deleted = true -%}{%- endif -%}
+{%- if deletedParam or deletedView -%}{%- assign deleted = true -%}{%- endif -%}
+{%- if view == 'events' -%}{%- assign deleted = false -%}{%- endif -%}
 {%- if view == 'picker' or single -%}{%- assign deleted = false -%}{%- endif -%}
 {%- assign deletedFlag = 0 -%}{%- if deleted -%}{%- assign deletedFlag = 1 -%}{%- endif -%}
 {%- comment -%} favorites=1: only the current person's favorites (Following, PHOTO-GALLERY-PRO-FAVORITE) {%- endcomment -%}
@@ -94,6 +98,84 @@ WHERE bf.BinaryFileTypeId = @filetypeid
 {%- assign offset = page | Minus:1 | Times:pageSize -%}
 {%- assign take = pageSize | Plus:1 -%}
 
+{%- if view == 'events' -%}
+{%- comment -%}
+    ===== Events view =====
+    One card per event occurrence with at least one live photo, newest occurrence first.
+    q matches the event name; the other filters don't apply here. The cover is the
+    linked photo with the highest rating (newest on a tie) that has a thumbnail.
+{%- endcomment -%}
+{%- sql filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' q:'x{{ q }}' offset:'{{ offset }}' take:'{{ take }}' -%}
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
+DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE EntityTypeId = @BinaryFileEntityTypeId
+    AND EntityTypeQualifierColumn = 'BinaryFileTypeId' AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10)) AND [Key] = 'PgpThumbnail');
+DECLARE @RatingAttributeId int = (SELECT Id FROM Attribute WHERE EntityTypeId = @BinaryFileEntityTypeId
+    AND EntityTypeQualifierColumn = 'BinaryFileTypeId' AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10)) AND [Key] = 'PgpRating');
+DECLARE @Text nvarchar(200) = SUBSTRING(@q, 2, 200);
+DECLARE @Links TABLE (OccurrenceId int, FileId int, CreatedDateTime datetime);
+INSERT INTO @Links (OccurrenceId, FileId, CreatedDateTime)
+SELECT re.TargetEntityId, bf.Id, bf.CreatedDateTime
+FROM RelatedEntity re
+INNER JOIN BinaryFile bf ON bf.Id = re.SourceEntityId
+WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.TargetEntityTypeId = @OccurrenceEntityTypeId
+  AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
+  AND bf.BinaryFileTypeId = @filetypeid AND bf.IsTemporary = 0;
+WITH Ev AS (
+    SELECT o.Id, o.Guid, ei.Name, COALESCE(s.EffectiveStartDate, o.NextStartDateTime) AS StartsOn, COUNT(DISTINCT l.FileId) AS PhotoCount
+    FROM @Links l
+    INNER JOIN EventItemOccurrence o ON o.Id = l.OccurrenceId
+    INNER JOIN EventItem ei ON ei.Id = o.EventItemId
+    LEFT JOIN Schedule s ON s.Id = o.ScheduleId
+    WHERE @Text = '' OR REPLACE(ei.Name, '''', '') LIKE '%' + @Text + '%'
+    GROUP BY o.Id, o.Guid, ei.Name, COALESCE(s.EffectiveStartDate, o.NextStartDateTime)
+)
+SELECT LOWER(CAST(ev.Guid AS varchar(36))) AS EventGuid, ev.Name,
+       ISNULL(FORMAT(ev.StartsOn, 'MMM d, yyyy'), '') AS EventDate, ev.PhotoCount,
+       ISNULL(cover.ThumbGuid, '') AS ThumbGuid, ISNULL(cover.ThumbVersion, '') AS ThumbVersion,
+       COUNT(*) OVER () AS TotalCount
+FROM Ev ev
+OUTER APPLY (
+    SELECT TOP 1 LOWER(CAST(th.Guid AS varchar(36))) AS ThumbGuid, FORMAT(th.ModifiedDateTime, 'yyyyMMddHHmmss') AS ThumbVersion
+    FROM @Links l
+    INNER JOIN AttributeValue thv ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = l.FileId
+    INNER JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @resizedtypeid
+    LEFT JOIN AttributeValue rt ON rt.AttributeId = @RatingAttributeId AND rt.EntityId = l.FileId
+    WHERE l.OccurrenceId = ev.Id
+    ORDER BY TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) DESC, l.CreatedDateTime DESC
+) cover
+ORDER BY ev.StartsOn DESC, ev.Name
+OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
+{%- endsql -%}
+{%- assign rowCount = results | Size -%}
+{%- assign firstRow = results | First -%}
+{%- assign totalCount = firstRow.TotalCount | AsInteger | Default:0 -%}
+{%- if page == 1 -%}
+<span id="pgp-count" class="pgp-count" hx-swap-oob="true">{{ totalCount | Format:'#,##0' }} {% if totalCount == 1 %}event{% else %}events{% endif %}</span>
+{%- endif -%}
+{%- if page == 1 and rowCount == 0 -%}
+{%- if q != '' -%}
+<p class="pgp-empty">No events match.</p>
+{%- else -%}
+<div class="pgp-empty-fun"><i class="ti ti-calendar-off"></i><strong>No events yet</strong><small>Link photos to an event in their details panel, or select several and use the batch editor.</small></div>
+{%- endif -%}
+{%- else -%}
+{%- for row in results limit:pageSize -%}
+{%- assign photoCount = row.PhotoCount | AsInteger -%}
+<button type="button" class="pgp-event-card" data-event-guid="{{ row.EventGuid }}" data-event-label="{{ row.Name | Escape }}{% if row.EventDate != '' %} · {{ row.EventDate }}{% endif %}" title="Show the photos from {{ row.Name | Escape }}">
+    <span class="pgp-event-card-media">
+        {%- if row.ThumbGuid != '' -%}<img src="/GetImage.ashx?guid={{ row.ThumbGuid }}&v={{ row.ThumbVersion }}" alt="" loading="lazy">
+        {%- else -%}<i class="ti ti-calendar-event"></i>{%- endif -%}
+    </span>
+    <span class="pgp-event-card-body">
+        <span class="pgp-event-card-name">{{ row.Name | Escape }}</span>
+        <span class="pgp-event-card-meta">{% if row.EventDate != '' %}{{ row.EventDate }} · {% endif %}{{ photoCount }} {% if photoCount == 1 %}photo{% else %}photos{% endif %}</span>
+    </span>
+</button>
+{%- endfor -%}
+{%- if rowCount > pageSize -%}<div class="pgp-more" hx-get="^/photo-gallery-pro/browse?page={{ page | Plus:1 }}&view=events&q={{ q | EscapeDataString }}" hx-trigger="intersect once" hx-swap="outerHTML"></div>{%- endif -%}
+{%- endif -%}
+{%- else -%}
 {%- comment -%}
     Query: one extra row tells us whether another page exists.
     Values that may be blank are passed with an x prefix (the sql tag skips an empty
@@ -279,7 +361,9 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 {{ countOob }}
 {%- if page == 1 and rowCount == 0 -%}
 {%- unless single -%}
-{%- if favorites and q == '' and rating == '' and eventGuid == '' and deleted == false -%}
+{%- if deleted and q == '' and rating == '' and eventGuid == '' and favorites == false -%}
+<div class="pgp-empty-fun"><i class="ti ti-mood-smile"></i><strong>Nothing to see here</strong><small>No photos are waiting to be deleted.</small></div>
+{%- elsif favorites and q == '' and rating == '' and eventGuid == '' and deleted == false -%}
 <p class="pgp-empty">No favorites yet. Click the <i class="ti ti-heart"></i> on a photo to add it to your favorites.</p>
 {%- else -%}
 <p class="pgp-empty">{% if deleted %}No recently deleted images{% else %}No images match{% endif %}{% if favorites %} in your favorites{% endif %}{% if rating != '' %} at this rating{% endif %}.</p>
@@ -460,5 +544,6 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 </div>
 {%- endfor -%}
 {{ sentinel }}
+{%- endif -%}
 {%- endif -%}
 {%- endif -%}
