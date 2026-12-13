@@ -89,6 +89,9 @@ namespace dev.uplands.PhotoGalleryPro
         public const string SetupCleanupRestAction = "e5dfd38e-1d97-407a-ba88-596006a4e9ec";
         public const string SetupDuplicatesRestAction = "5128a29c-4ce9-415c-a370-7b8186a841ea";
         public const string SetupNotDuplicatesRestAction = "31c86406-25a2-439a-8fa1-3ada878d7eca";
+        public const string SetupKeywordsRestAction = "96d3d14f-2d92-4629-ba7c-70a24a00c8a9";
+        public const string SetupKeywordsDeleteRestAction = "6c4d107d-4f3a-4b22-8b3b-b52274185d1d";
+        public const string SetupKeywordsMergeRestAction = "b70ec033-0e4a-444a-81bf-39b1bdac7c62";
 
         #endregion
 

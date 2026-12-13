@@ -7,6 +7,9 @@
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Cleanup
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Duplicates
       POST /api/dev_uplands/PhotoGalleryPro/Setup/NotDuplicates  { A, B, Undo }
+      GET  /api/dev_uplands/PhotoGalleryPro/Setup/Keywords
+      POST /api/dev_uplands/PhotoGalleryPro/Setup/Keywords/Delete  { Guids: [] }
+      POST /api/dev_uplands/PhotoGalleryPro/Setup/Keywords/Merge   { From, Into }
     Three tabs (Setup · Cleanup · Permissions); the open tab is kept in the address (#cleanup).
     No Lava data is used, so the page works the same whatever Lava commands the block allows.
 {%- endcomment -%}
@@ -84,6 +87,26 @@
             <div id="pgp-dup-list"><div class="text-muted">Loading…</div></div>
         </div>
     </div>
+
+    <div class="panel panel-block">
+        <div class="panel-heading">
+            <h1 class="panel-title"><i class="ti ti-tags"></i> Keywords <span class="badge" id="pgp-kw-count"></span></h1>
+            <div class="panel-labels">
+                <button type="button" class="btn btn-xs btn-default" id="pgp-kw-delete-unused" disabled><i class="ti ti-trash"></i> Delete unused</button>
+            </div>
+        </div>
+        <div class="panel-body">
+            <p class="text-muted">
+                How many photos use each keyword. Delete keywords that no photo uses, or merge a keyword into
+                another: its photos get the other keyword and it's deleted. Deleted photos that can still be
+                recovered count as using a keyword. A shortcode that names a merged keyword must be changed
+                to the new name.
+            </p>
+            <div id="pgp-kw-msg"></div>
+            <input type="search" class="form-control input-sm pgp-kw-filter" id="pgp-kw-filter" placeholder="Find a keyword" aria-label="Find a keyword">
+            <div id="pgp-kw-list"><div class="text-muted">Loading…</div></div>
+        </div>
+    </div>
     </div>
 
     <div data-pgp-pane="permissions" role="tabpanel" class="pgp-setup-hide">
@@ -158,6 +181,13 @@
 .pgp-dup-info strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pgp-dup-info .pgp-dup-desc { opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pgp-dup-done { padding: 10px 0; }
+.pgp-kw-filter { max-width: 320px; margin-bottom: 8px; }
+.pgp-kw-table { margin-bottom: 0; }
+.pgp-kw-table td { vertical-align: middle !important; }
+.pgp-kw-table .pgp-kw-actions { text-align: right; white-space: nowrap; }
+.pgp-kw-merge-form { display: inline-flex; gap: 6px; align-items: center; }
+.pgp-kw-merge-form select { width: auto; max-width: 220px; }
+.pgp-kw-unused { opacity: .7; }
 </style>
 
 <script>
@@ -487,6 +517,7 @@
     function loadCleanup() {
         cleanupLoaded = true;
         loadDuplicates();
+        loadKeywords();
         el('pgp-cleanup-list').innerHTML = '<li class="text-muted"><i class="ti ti-loader-2 pgp-spin"></i><span>Counting…</span></li>';
         return request('GET', 'Cleanup').then(renderCleanup).catch(function (e) {
             el('pgp-cleanup-list').innerHTML = check('bad', 'Could not count', esc(e.message));
@@ -569,6 +600,128 @@
             (not || undo).disabled = false;
             alert(err.message);
         });
+    });
+
+    /* ---------- Keywords ---------- */
+
+    var keywords = [];
+
+    function confirmBox(message, then) {
+        if (window.bootbox) { window.bootbox.confirm(message, function (ok) { if (ok) { then(); } }); }
+        else if (window.confirm(message.replace(/<[^>]+>/g, ''))) { then(); }
+    }
+    function plural(n, one, many) { return n.toLocaleString() + ' ' + (n === 1 ? one : many); }
+    function kwMessage(kind, html) {
+        el('pgp-kw-msg').innerHTML = html ? '<div class="alert alert-' + kind + '">' + html + '</div>' : '';
+    }
+    function isUnused(k) { return !k.Photos && !k.DeletedPhotos; }
+
+    function kwUse(k) {
+        if (k.Photos) {
+            var url = galleryUrl('q=' + encodeURIComponent(k.Value) + '&scope=keywords');
+            var text = plural(k.Photos, 'photo', 'photos');
+            return (url ? '<a href="' + esc(url) + '" title="Search the gallery for this keyword">' + text + '</a>' : text) +
+                (k.DeletedPhotos ? ' <span class="text-muted">(+' + k.DeletedPhotos + ' deleted)</span>' : '');
+        }
+        return k.DeletedPhotos
+            ? '<span class="text-muted">Only on ' + plural(k.DeletedPhotos, 'deleted photo', 'deleted photos') + '</span>'
+            : '<span class="text-muted">Unused</span>';
+    }
+
+    function kwActions(k) {
+        return '<button type="button" class="btn btn-xs btn-default pgp-kw-merge"' + (keywords.length < 2 ? ' disabled' : '') + '><i class="ti ti-arrow-merge"></i> Merge into…</button>' +
+            (isUnused(k) ? ' <button type="button" class="btn btn-xs btn-danger pgp-kw-delete"><i class="ti ti-trash"></i> Delete</button>' : '');
+    }
+
+    function renderKeywords() {
+        var unused = keywords.filter(isUnused).length;
+        el('pgp-kw-count').textContent = keywords.length ? keywords.length.toLocaleString() : '';
+        var bulk = el('pgp-kw-delete-unused');
+        bulk.disabled = !unused;
+        bulk.innerHTML = '<i class="ti ti-trash"></i> Delete unused' + (unused ? ' (' + unused + ')' : '');
+        if (!keywords.length) {
+            el('pgp-kw-list').innerHTML = '<div class="text-muted">No keywords yet.</div>';
+            return;
+        }
+        el('pgp-kw-list').innerHTML = '<table class="table table-condensed pgp-kw-table"><thead><tr><th>Keyword</th><th>Used on</th><th></th></tr></thead><tbody>' +
+            keywords.map(function (k, i) {
+                return '<tr data-i="' + i + '"' + (isUnused(k) ? ' class="pgp-kw-unused"' : '') + '><td>' + esc(k.Value) + '</td><td>' + kwUse(k) + '</td>' +
+                    '<td class="pgp-kw-actions">' + kwActions(k) + '</td></tr>';
+            }).join('') + '</tbody></table>';
+        filterKeywords();
+    }
+
+    function filterKeywords() {
+        var q = el('pgp-kw-filter').value.trim().toLowerCase();
+        el('pgp-kw-list').querySelectorAll('tbody tr').forEach(function (tr) {
+            var k = keywords[+tr.getAttribute('data-i')];
+            tr.classList.toggle('pgp-setup-hide', !!q && k.Value.toLowerCase().indexOf(q) < 0);
+        });
+    }
+
+    function loadKeywords() {
+        el('pgp-kw-list').innerHTML = '<div class="text-muted"><i class="ti ti-loader-2 pgp-spin"></i> Counting keywords…</div>';
+        return request('GET', 'Keywords').then(function (r) {
+            keywords = r.Keywords || [];
+            renderKeywords();
+        }).catch(function (e) {
+            el('pgp-kw-list').innerHTML = '<div class="alert alert-danger">' + esc(e.message) + '</div>';
+        });
+    }
+
+    function deleteKeywords(list) {
+        return request('POST', 'Keywords/Delete', { Guids: list.map(function (k) { return k.Guid; }) }).then(function (r) {
+            kwMessage('success', '<i class="ti ti-check"></i> Deleted ' + plural(r.Deleted, 'keyword', 'keywords') + '.' +
+                (r.Skipped ? ' ' + plural(r.Skipped, 'keyword was', 'keywords were') + ' in use, so kept.' : ''));
+            return loadKeywords();
+        });
+    }
+
+    el('pgp-kw-filter').addEventListener('input', filterKeywords);
+
+    el('pgp-kw-delete-unused').addEventListener('click', function () {
+        var unused = keywords.filter(isUnused);
+        if (!unused.length) { return; }
+        confirmBox('Delete ' + plural(unused.length, 'unused keyword', 'unused keywords') + '? No photo uses them. This can\'t be undone.', function () {
+            deleteKeywords(unused).catch(function (e) { kwMessage('danger', esc(e.message)); });
+        });
+    });
+
+    el('pgp-kw-list').addEventListener('click', function (e) {
+        var tr = e.target.closest('tr[data-i]');
+        if (!tr) { return; }
+        var k = keywords[+tr.getAttribute('data-i')];
+        var cell = tr.querySelector('.pgp-kw-actions');
+
+        if (e.target.closest('.pgp-kw-delete')) {
+            confirmBox('Delete the keyword <strong>' + esc(k.Value) + '</strong>? No photo uses it. This can\'t be undone.', function () {
+                deleteKeywords([k]).catch(function (err) { kwMessage('danger', esc(err.message)); });
+            });
+        } else if (e.target.closest('.pgp-kw-merge')) {
+            cell.innerHTML = '<span class="pgp-kw-merge-form"><select class="form-control input-sm pgp-kw-into" aria-label="Merge into"><option value="">Merge into…</option>' +
+                keywords.filter(function (o) { return o.Guid !== k.Guid; }).map(function (o) {
+                    return '<option value="' + esc(o.Guid) + '">' + esc(o.Value) + ' (' + o.Photos + ')</option>';
+                }).join('') + '</select>' +
+                '<button type="button" class="btn btn-xs btn-primary pgp-kw-merge-go">Merge</button>' +
+                '<button type="button" class="btn btn-xs btn-link pgp-kw-cancel">Cancel</button></span>';
+            cell.querySelector('select').focus();
+        } else if (e.target.closest('.pgp-kw-cancel')) {
+            cell.innerHTML = kwActions(k);
+        } else if (e.target.closest('.pgp-kw-merge-go')) {
+            var select = cell.querySelector('.pgp-kw-into');
+            var into = keywords.filter(function (o) { return o.Guid === select.value; })[0];
+            if (!into) { select.focus(); return; }
+            var count = k.Photos + k.DeletedPhotos;
+            confirmBox('Merge <strong>' + esc(k.Value) + '</strong> into <strong>' + esc(into.Value) + '</strong>? ' +
+                (count ? plural(count, 'photo gets', 'photos get') + ' <strong>' + esc(into.Value) + '</strong> instead, and ' : '') +
+                '<strong>' + esc(k.Value) + '</strong> is deleted. This can\'t be undone.', function () {
+                request('POST', 'Keywords/Merge', { From: k.Guid, Into: into.Guid }).then(function (r) {
+                    kwMessage('success', '<i class="ti ti-check"></i> Merged <strong>' + esc(k.Value) + '</strong> into <strong>' + esc(r.Into) + '</strong>' +
+                        ' (' + plural(r.Photos, 'photo', 'photos') + ' changed).');
+                    return loadKeywords();
+                }).catch(function (err) { kwMessage('danger', esc(err.message)); });
+            });
+        }
     });
 
     /* ---------- Tabs ---------- */

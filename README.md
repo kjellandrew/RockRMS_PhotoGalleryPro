@@ -17,7 +17,7 @@ A Rock RMS plugin for an internal photo library. Staff upload full-resolution ph
 - Shelf life: photos taken (or, without a date taken, uploaded) more than 3 years ago stay in the gallery but aren't used by shortcodes or Insert from Gallery
 - **Insert from Photo Gallery Pro** in Rock's HTML editor
 - Lava shortcodes for a photo, a bento grid, a banner and a public gallery page
-- A setup page in three tabs: Setup (checklist and storage test), Cleanup (counts of flagged photos, photos over 3 years old and photos with no date taken, each opening the gallery filtered to them; possible duplicates in pairs, by file name or by file size and dimensions, with a "Not duplicates" mark that keeps a pair off the list) and Permissions (role picker)
+- A setup page in three tabs: Setup (checklist and storage test), Cleanup (counts of flagged photos, photos over 3 years old and photos with no date taken, each opening the gallery filtered to them; possible duplicates in pairs, by file name or by file size and dimensions, with a "Not duplicates" mark that keeps a pair off the list; keywords with how many photos use each, deleting unused ones and merging one into another) and Permissions (role picker)
 
 Requires Rock v19 (built against 19.8.1, runs on 19.9) and Rock's **Azure Blob Storage** file storage provider. Uses the ImageSharp library that ships with Rock; no other assemblies are installed.
 
