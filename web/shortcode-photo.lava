@@ -48,11 +48,12 @@
   {%- assign useSrcset = true -%}
 {%- endif -%}
 
-{%- comment -%} Without a layout: the shape above, and no wider than asked {%- endcomment -%}
+{%- comment -%} Without a layout: the shape above, and no wider than asked. Custom properties, not
+    aspect-ratio / max-width, so a theme's stylesheet can still override them (shortcodes.css applies them) {%- endcomment -%}
 {%- assign imgStyle = '' -%}
 {%- if imgLayout == '' -%}
-  {%- if ratioW > 0 and ratioH > 0 %}{% capture imgStyle %}aspect-ratio: {{ ratioW }} / {{ ratioH }};{% endcapture %}{% endif -%}
-  {%- if imgW > 0 %}{% capture imgStyle %}{{ imgStyle }} max-width: {{ imgW }}px;{% endcapture %}{% endif -%}
+  {%- if ratioW > 0 and ratioH > 0 %}{% capture imgStyle %}--pgp-ratio: {{ ratioW }} / {{ ratioH }};{% endcapture %}{% endif -%}
+  {%- if imgW > 0 %}{% capture imgStyle %}{{ imgStyle }} --pgp-max: {{ imgW }}px;{% endcapture %}{% endif -%}
 {%- endif -%}
 {%- assign imgSizes = '100vw' -%}
 {%- if imgW > 0 %}{% capture imgSizes %}(min-width: {{ imgW }}px) {{ imgW }}px, 100vw{% endcapture %}{% endif -%}

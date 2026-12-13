@@ -125,6 +125,8 @@ Filters on all four (on `photogallery` they limit which photos it shows): `keywo
 
 Styles come from `shortcodes.css` (classes start with `pgp-`). Restyle them from your theme with custom properties: `--pgp-radius`, `--pgp-gap`, `--pgp-space`, `--pgp-placeholder`, `--pgp-banner-height`, `--pgp-banner-bg`, `--pgp-banner-color`, `--pgp-accent`. The banner's button also has Bootstrap's `btn btn-primary`.
 
+Both stylesheets put their rules in the cascade layer `pgp`, so any rule in your theme beats them, whatever its selector, without `!important`. The photo shortcode's size is set the same way: it writes `--pgp-ratio` and `--pgp-max` on the figure instead of an inline `aspect-ratio` and `max-width`, so a theme rule can still make a photo fill its own frame. A few rules stay outside the layer on purpose, so that a theme's rules for bare elements (`figure`, `img`, `section`, `h2`, `p`, and in the gallery `button`, `input`, `select`, `ul`, `a`) can't break them: block spacing, photos filling their frames, the banner's grid and text colours, and the gallery's controls. Override those with a selector at least as specific, for example `.my-section .pgp-block { margin-block: 0; }`.
+
 The gallery has its own `photogallery.css` and `photogallery.js` (classes start with `pgp-gallery`), with properties `--pgp-gallery-bg`, `--pgp-gallery-color`, `--pgp-gallery-muted`, `--pgp-gallery-line`, `--pgp-gallery-control`, `--pgp-gallery-tile`, `--pgp-gallery-gap`, `--pgp-gallery-radius`, `--pgp-accent`, `--pgp-accent-text` and `--pgp-scroll-offset` (room for a fixed site header). It doesn't change the page around it; to darken the whole page behind a dark gallery add `body:has(.pgp-gallery--dark) { background: … }` to your theme.
 
 ## Removing the plugin

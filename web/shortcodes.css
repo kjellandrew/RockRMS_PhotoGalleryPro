@@ -12,101 +12,138 @@
  *   --pgp-banner-bg       banner without a photo                     (#1f2429)
  *   --pgp-banner-color    banner text                                (#fff)
  *   --pgp-accent          banner eyebrow                             (currentColor)
+ *
+ * Or override any rule in your theme. Most rules sit in the cascade layer "pgp", and
+ * a rule outside any layer beats them whatever its selector: no !important, no
+ * matching the plugin's selectors. A few rules stay outside the layer (Guards,
+ * below), the ones a theme's rules for bare elements (figure, img, h2, p) would
+ * otherwise break. Override those with a selector at least as specific, e.g.
+ * .my-section .pgp-block { margin-block: 0; }
  */
 
-/* Spacing: each block brings its own room above and below, none at its container's edges */
+/* ---------------------------------------------------------------------------
+   Guards: outside the layer, so a theme's figure / img / h2 / p rules can't undo them
+   --------------------------------------------------------------------------- */
+
+/* Spacing: each block brings its own room above and below, none at its container's
+   edges. Photos are <figure>s, which themes often give margins. */
 .pgp-block { margin-block: var(--pgp-space, clamp(1.5rem, 5vw, 3rem)); }
+.pgp-photo,
+.pgp-banner__media { margin: 0; }
+@media (min-width: 768px) {
+  .pgp-photo--square-right { margin: 0.35rem 0 1rem 1.5rem; }
+  .pgp-photo--square-left { margin: 0.35rem 1.5rem 1rem 0; }
+}
 .pgp-block:first-child { margin-top: 0; }
 .pgp-block:last-child { margin-bottom: 0; }
-/* A bento or banner starts below a floated square photo, not squeezed beside it */
-.pgp-bento, .pgp-banner { clear: both; }
 
-/* A photo */
-.pgp-photo { margin: 0; overflow: hidden; border-radius: var(--pgp-radius, 12px); background: var(--pgp-placeholder, rgb(0 0 0 / 0.06)); }
-.pgp-photo img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; }
-
-/* photo: as asked (inline aspect-ratio and max-width), or a layout */
-.pgp-photo--single { max-width: 100%; }
-.pgp-photo--square,
-.pgp-photo--square-left,
-.pgp-photo--square-right { aspect-ratio: 1; }
-.pgp-photo--wide { aspect-ratio: 16 / 9; }
-.pgp-photo--ultrawide { aspect-ratio: 3 / 1; }
-@media (min-width: 768px) {
-  .pgp-photo--square-right { float: right; width: min(40%, 22rem); margin: 0.35rem 0 1rem 1.5rem; }
-  .pgp-photo--square-left { float: left; width: min(40%, 22rem); margin: 0.35rem 1.5rem 1rem 0; }
-}
-
-/* photobento: six in a 4-column grid (one large, one tall, two wide, two small);
-   phones: two columns, the first and last full width */
-.pgp-bento {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: clamp(7.5rem, 30vw, 10rem);
-  grid-auto-flow: dense;
-  gap: var(--pgp-gap, 0.75rem);
-}
-.pgp-bento > .pgp-photo { height: 100%; }
-.pgp-bento > :first-child,
-.pgp-bento > :last-child { grid-column: span 2; }
-/* Three, phones: one wide, two small */
-.pgp-bento--3 > :last-child { grid-column: auto; }
-@media (min-width: 768px) {
-  .pgp-bento { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: clamp(9rem, 14vw, 13rem); gap: var(--pgp-gap, 1rem); }
-  .pgp-bento > :nth-child(1) { grid-column: span 2; grid-row: span 2; }
-  .pgp-bento > :nth-child(2) { grid-column: span 2; }
-  .pgp-bento > :nth-child(4) { grid-row: span 2; }
-  .pgp-bento > :nth-child(6) { grid-column: span 2; }
-  /* Four: one large, one wide, two small. Three: one large, two wide */
-  .pgp-bento--4 > :nth-child(4) { grid-row: auto; grid-column: auto; }
-  .pgp-bento--3 > :nth-child(3) { grid-column: span 2; }
-}
-/* Flipped: the mirror image, the large photo on the right */
-.pgp-bento--flip { direction: rtl; }
-.pgp-bento--flip > * { direction: ltr; }
-/* One or two (fewer matches than three): side by side */
-.pgp-bento:is(.pgp-bento--1, .pgp-bento--2) > * { grid-column: auto; grid-row: auto; }
-.pgp-bento--1 { grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 768px) {
-  .pgp-bento--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: clamp(12rem, 24vw, 20rem); }
-  .pgp-bento--1 { grid-auto-rows: clamp(12rem, 30vw, 24rem); }
-}
-
-/* photobanner: the photo fills the card, a dark wash under the words */
-.pgp-banner {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  min-height: var(--pgp-banner-height, clamp(18rem, 40vw, 28rem));
-  overflow: hidden;
-  border-radius: var(--pgp-radius, 12px);
-  background: var(--pgp-banner-bg, #1f2429);
-  color: var(--pgp-banner-color, #fff);
-}
-.pgp-banner__media { position: absolute; inset: 0; z-index: -2; margin: 0; }
+/* The photo fills its frame (a theme's img { height: auto } would shrink it) */
+.pgp-photo img,
 .pgp-banner__media img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; }
-.pgp-banner:not(.pgp-banner--empty)::before {
-  content: "";
-  position: absolute; inset: 0; z-index: -1;
-  background:
-    linear-gradient(to right, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2) 55%, rgb(0 0 0 / 0) 85%),
-    linear-gradient(to top, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.2) 60%, rgb(0 0 0 / 0) 85%);
-}
-@media (min-width: 768px) {
-  .pgp-banner:not(.pgp-banner--empty)::before {
-    background:
-      linear-gradient(to right, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.35) 35%, rgb(0 0 0 / 0) 65%),
-      linear-gradient(to top right, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0) 70%);
-  }
-}
-.pgp-banner__body {
-  align-self: end;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem;
-  max-width: 40rem;
-  padding: clamp(1.25rem, 4vw, 3rem);
-}
+
+/* The banner is a <section>, which theme resets set to display: block; its grid puts
+   the words at the bottom of the photo */
+.pgp-banner { display: grid; }
+
+/* The banner's words sit on its own dark wash, so they keep its colour, and its
+   flex gap spaces them, not a theme's heading and paragraph margins */
 .pgp-banner__body > * { margin: 0; }
-.pgp-banner__eyebrow { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--pgp-accent, currentColor); }
-.pgp-banner__title { color: inherit; font-size: clamp(1.75rem, 4vw, 2.75rem); line-height: 1.1; }
-.pgp-banner__text { font-size: 1.125rem; line-height: 1.5; opacity: 0.92; }
 .pgp-banner__button { margin-top: 0.75rem; }
+.pgp-banner__title,
+.pgp-banner__text { color: inherit; }
+.pgp-banner__eyebrow { color: var(--pgp-accent, currentColor); }
+
+/* ---------------------------------------------------------------------------
+   Everything else: in the layer, so a theme wins with any selector
+   --------------------------------------------------------------------------- */
+@layer pgp {
+  /* A bento or banner starts below a floated square photo, not squeezed beside it */
+  .pgp-bento, .pgp-banner { clear: both; }
+
+  /* A photo */
+  .pgp-photo { overflow: hidden; border-radius: var(--pgp-radius, 12px); background: var(--pgp-placeholder, rgb(0 0 0 / 0.06)); }
+
+  /* photo: the shape and the widest it shows (the shortcode sets --pgp-ratio and
+     --pgp-max on the figure when no layout is chosen), or a layout. The layouts
+     come after, so their shapes win. */
+  .pgp-photo--single { aspect-ratio: var(--pgp-ratio, auto); max-width: var(--pgp-max, 100%); }
+  .pgp-photo--square,
+  .pgp-photo--square-left,
+  .pgp-photo--square-right { aspect-ratio: 1; }
+  .pgp-photo--wide { aspect-ratio: 16 / 9; }
+  .pgp-photo--ultrawide { aspect-ratio: 3 / 1; }
+  @media (min-width: 768px) {
+    .pgp-photo--square-right { float: right; width: min(40%, 22rem); }
+    .pgp-photo--square-left { float: left; width: min(40%, 22rem); }
+  }
+
+  /* photobento: six in a 4-column grid (one large, one tall, two wide, two small);
+     phones: two columns, the first and last full width */
+  .pgp-bento {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: clamp(7.5rem, 30vw, 10rem);
+    grid-auto-flow: dense;
+    gap: var(--pgp-gap, 0.75rem);
+  }
+  .pgp-bento > .pgp-photo { height: 100%; }
+  .pgp-bento > :first-child,
+  .pgp-bento > :last-child { grid-column: span 2; }
+  /* Three, phones: one wide, two small */
+  .pgp-bento--3 > :last-child { grid-column: auto; }
+  @media (min-width: 768px) {
+    .pgp-bento { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: clamp(9rem, 14vw, 13rem); gap: var(--pgp-gap, 1rem); }
+    .pgp-bento > :nth-child(1) { grid-column: span 2; grid-row: span 2; }
+    .pgp-bento > :nth-child(2) { grid-column: span 2; }
+    .pgp-bento > :nth-child(4) { grid-row: span 2; }
+    .pgp-bento > :nth-child(6) { grid-column: span 2; }
+    /* Four: one large, one wide, two small. Three: one large, two wide */
+    .pgp-bento--4 > :nth-child(4) { grid-row: auto; grid-column: auto; }
+    .pgp-bento--3 > :nth-child(3) { grid-column: span 2; }
+  }
+  /* Flipped: the mirror image, the large photo on the right */
+  .pgp-bento--flip { direction: rtl; }
+  .pgp-bento--flip > * { direction: ltr; }
+  /* One or two (fewer matches than three): side by side */
+  .pgp-bento:is(.pgp-bento--1, .pgp-bento--2) > * { grid-column: auto; grid-row: auto; }
+  .pgp-bento--1 { grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 768px) {
+    .pgp-bento--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: clamp(12rem, 24vw, 20rem); }
+    .pgp-bento--1 { grid-auto-rows: clamp(12rem, 30vw, 24rem); }
+  }
+
+  /* photobanner: the photo fills the card, a dark wash under the words */
+  .pgp-banner {
+    position: relative;
+    isolation: isolate;
+    min-height: var(--pgp-banner-height, clamp(18rem, 40vw, 28rem));
+    overflow: hidden;
+    border-radius: var(--pgp-radius, 12px);
+    background: var(--pgp-banner-bg, #1f2429);
+    color: var(--pgp-banner-color, #fff);
+  }
+  .pgp-banner__media { position: absolute; inset: 0; z-index: -2; }
+  .pgp-banner:not(.pgp-banner--empty)::before {
+    content: "";
+    position: absolute; inset: 0; z-index: -1;
+    background:
+      linear-gradient(to right, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2) 55%, rgb(0 0 0 / 0) 85%),
+      linear-gradient(to top, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.2) 60%, rgb(0 0 0 / 0) 85%);
+  }
+  @media (min-width: 768px) {
+    .pgp-banner:not(.pgp-banner--empty)::before {
+      background:
+        linear-gradient(to right, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.35) 35%, rgb(0 0 0 / 0) 65%),
+        linear-gradient(to top right, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0) 70%);
+    }
+  }
+  .pgp-banner__body {
+    align-self: end;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem;
+    max-width: 40rem;
+    padding: clamp(1.25rem, 4vw, 3rem);
+  }
+  .pgp-banner__eyebrow { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
+  .pgp-banner__title { font-size: clamp(1.75rem, 4vw, 2.75rem); line-height: 1.1; }
+  .pgp-banner__text { font-size: 1.125rem; line-height: 1.5; opacity: 0.92; }
+}
