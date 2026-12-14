@@ -2,10 +2,11 @@
     PHOTO SHORTCODE (photo): one photo, from the query's results
     (shortcode-query.lava includes this file).
 
-    width, height  pixels. Both: that shape (fit crop: cropped to fill, the
-                   default; fit fit: the whole photo within that size). One: the
-                   other follows the photo. Neither: up to the column's width.
-                   It never shows wider than width.
+    width, height  pixels; the photo never shows wider than its column.
+                   Neither: the column's width, photo's shape, with a srcset.
+                   width: at most that wide. height: at most that tall.
+                   Both: that shape (fit crop, the default: cropped to fill it;
+                   fit fit: the whole photo, as large as fits inside it).
     layout         square, wide (16:9), ultrawide (3:1), square-left or
                    square-right (a square floated beside the text from tablet
                    up). The layout's shape wins over width and height.
@@ -31,9 +32,15 @@
 {%- assign ratioW = photoW -%}
 {%- assign ratioH = photoH -%}
 {%- assign useSrcset = false -%}
+{%- comment -%} The widest it may show: width, or what height (and fit) allow at the photo's shape {%- endcomment -%}
+{%- assign imgMaxW = imgW -%}
 {%- if imgLayout == '' and imgW > 0 and imgH > 0 -%}
   {%- if imgFit == 'fit' -%}
     {%- capture imgSrc %}/GetImage.ashx?guid={{ photo.ImageGuid }}&amp;w={{ imgW }}&amp;h={{ imgH }}&amp;mode=max&amp;v={{ photo.Version }}{% endcapture -%}
+    {%- if photoW > 0 and photoH > 0 -%}
+      {%- assign imgMaxW = imgH | Times:photoW | DividedBy:photoH | Floor | AsInteger -%}
+      {%- if imgMaxW > imgW %}{% assign imgMaxW = imgW %}{% endif -%}
+    {%- endif -%}
   {%- else -%}
     {%- capture imgSrc %}/GetImage.ashx?guid={{ photo.ImageGuid }}&amp;w={{ imgW }}&amp;h={{ imgH }}&amp;mode=crop&amp;v={{ photo.Version }}{% endcapture -%}
     {%- assign ratioW = imgW -%}
@@ -41,6 +48,7 @@
   {%- endif -%}
 {%- elsif imgLayout == '' and imgH > 0 -%}
   {%- capture imgSrc %}/GetImage.ashx?guid={{ photo.ImageGuid }}&amp;h={{ imgH }}&amp;v={{ photo.Version }}{% endcapture -%}
+  {%- if photoW > 0 and photoH > 0 %}{% assign imgMaxW = imgH | Times:photoW | DividedBy:photoH | Floor | AsInteger %}{% endif -%}
 {%- else -%}
   {%- assign srcW = imgW -%}
   {%- if srcW == 0 %}{% assign srcW = 1600 %}{% endif -%}
@@ -53,7 +61,7 @@
 {%- assign imgStyle = '' -%}
 {%- if imgLayout == '' -%}
   {%- if ratioW > 0 and ratioH > 0 %}{% capture imgStyle %}--pgp-ratio: {{ ratioW }} / {{ ratioH }};{% endcapture %}{% endif -%}
-  {%- if imgW > 0 %}{% capture imgStyle %}{{ imgStyle }} --pgp-max: {{ imgW }}px;{% endcapture %}{% endif -%}
+  {%- if imgMaxW > 0 %}{% capture imgStyle %}{{ imgStyle }} --pgp-max: {{ imgMaxW }}px;{% endcapture %}{% endif -%}
 {%- endif -%}
 {%- assign imgSizes = '100vw' -%}
 {%- if imgW > 0 %}{% capture imgSizes %}(min-width: {{ imgW }}px) {{ imgW }}px, 100vw{% endcapture %}{% endif -%}

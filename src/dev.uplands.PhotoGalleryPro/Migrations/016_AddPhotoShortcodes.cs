@@ -25,15 +25,51 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
         {
             AddShortcode( SystemGuid.PhotoShortcode, "Photo (Photo Gallery Pro)", "photo",
                 "One photo from Photo Gallery Pro, by Guid or at random from the filters.",
-                @"<p>One photo from Photo Gallery Pro: the one you name with <code>guid</code>, or a random one matching the filters.</p>
-<pre>{[ photo guid:'e6bae9fc-…' width:'1200' height:'800' ]}
-{[ photo keyword:'worship' rating:'4' layout:'square-right' ]}</pre>
+                @"<p>Shows one photo from Photo Gallery Pro on a page.</p>
+
+<h4>1. Choose the photo</h4>
+<p><strong>A specific photo:</strong> open the photo in the gallery, copy the <strong>GUID</strong> from its details panel, and paste it into <code>guid</code>.</p>
+<pre>{[ photo guid:'e6bae9fc-1234-5678-9abc-def012345678' ]}</pre>
+<p><strong>A random photo:</strong> leave out <code>guid</code> and use filters (see below). A different matching photo is picked every time the page loads.</p>
+<pre>{[ photo keyword:'worship' ]}</pre>
+
+<h4>2. Choose the size</h4>
+<p>Pick <strong>one</strong> row. Sizes are in pixels; type the number only (<code>'800'</code>, not <code>'800px'</code>). The photo never gets wider than the column it sits in, and it shrinks on phones.</p>
+<table class=""table table-condensed table-bordered"">
+<thead><tr><th>You want</th><th>Add this</th><th>What you get</th></tr></thead>
+<tbody>
+<tr><td>The photo across the column <em>(most common)</em></td><td><em>nothing</em></td><td>As wide as the column, in the photo's own shape.</td></tr>
+<tr><td>Not too wide</td><td><code>width:'800'</code></td><td>As wide as the column, but no wider than 800. The photo's own shape.</td></tr>
+<tr><td>Not too tall</td><td><code>height:'400'</code></td><td>No taller than 400. The photo's own shape.</td></tr>
+<tr><td>An exact shape, filled edge to edge</td><td><code>width:'1200' height:'630'</code></td><td>Always that shape, up to 1200 wide. The photo is cropped to fill it; the centre is kept.</td></tr>
+<tr><td>The whole photo inside a box, nothing cropped</td><td><code>width:'1200' height:'630' fit:'fit'</code></td><td>The whole photo, as large as fits inside 1200 × 630.</td></tr>
+<tr><td>A square, 16:9 or 3:1 across the column</td><td><code>layout:'square'</code><br><code>layout:'wide'</code><br><code>layout:'ultrawide'</code></td><td>As wide as the column, cropped to that shape. Don't add width or height.</td></tr>
+<tr><td>A small square beside the text</td><td><code>layout:'square-left'</code><br><code>layout:'square-right'</code></td><td>A square on the left or right, with the next paragraph wrapping around it. On phones it sits above the text. Put the shortcode just before that paragraph.</td></tr>
+</tbody>
+</table>
+<p>No need to resize photos before uploading: Rock makes a copy at the size the page needs and keeps it.</p>
+
+<h4>3. Optional</h4>
 <ul>
-<li><code>guid</code>: the photo's Guid from the gallery; the filters are then ignored</li>" + Filters + @"
-<li><code>width</code>, <code>height</code>: pixels. Both: that shape (<code>fit</code> <code>crop</code> fills it, the default; <code>fit</code> shows the whole photo within it). One: the other follows the photo. Never wider than <code>width</code>.</li>
-<li><code>layout</code>: <code>square</code>, <code>wide</code> (16:9), <code>ultrawide</code> (3:1), <code>square-left</code> or <code>square-right</code> (floated beside the text from tablet up); wins over width and height</li>
-<li><code>class</code>: extra classes; <code>alt</code>: alt text (default: the photo's description)</li>
-</ul>" + Usable,
+<li><code>alt</code>: the description read aloud by screen readers. Default: the photo's description in the gallery.</li>
+<li><code>class</code>: extra CSS classes on the photo.</li>
+</ul>
+
+<h4>Filters (for a random photo)</h4>
+<ul>
+<li><code>keyword</code>: one or more keywords, separated by commas: <code>keyword:'worship,baptism'</code></li>
+<li><code>keywordmatch</code>: <code>any</code> (the default: a photo with at least one of them) or <code>all</code> (a photo with every one)</li>
+<li><code>audience</code>: one or more audiences, separated by commas</li>
+<li><code>rating</code>: the lowest star rating, 1 to 5: <code>rating:'4'</code></li>
+</ul>
+
+<h4>If nothing shows</h4>
+<p>The shortcode never uses a photo that is flagged, marked <em>Public: No</em>, still processing, deleted, or more than 3 years old (by date taken, or by upload date when there is none). If the photo you named is one of these, or no photo matches your filters, the shortcode shows nothing.</p>
+
+<h4>Examples</h4>
+<pre>{[ photo guid:'e6bae9fc-1234-5678-9abc-def012345678' ]}
+{[ photo guid:'e6bae9fc-1234-5678-9abc-def012345678' width:'1200' height:'630' ]}
+{[ photo keyword:'worship' rating:'4' layout:'square-right' ]}</pre>",
                 "guid^|width^|height^|fit^crop|layout^|keyword^|keywordmatch^any|audience^|rating^0|class^|alt^",
                 "{%- assign pgpRender = 'single' -%}" + Include );
 
