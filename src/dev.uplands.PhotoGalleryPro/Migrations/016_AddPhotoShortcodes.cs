@@ -43,7 +43,7 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
 <tr><td>Not too tall</td><td><code>height:'400'</code></td><td>No taller than 400. The photo's own shape.</td></tr>
 <tr><td>An exact shape, filled edge to edge</td><td><code>width:'1200' height:'630'</code></td><td>Always that shape, up to 1200 wide. The photo is cropped to fill it; the centre is kept.</td></tr>
 <tr><td>The whole photo inside a box, nothing cropped</td><td><code>width:'1200' height:'630' fit:'fit'</code></td><td>The whole photo, as large as fits inside 1200 × 630.</td></tr>
-<tr><td>A square, 16:9 or 3:1 across the column</td><td><code>layout:'square'</code><br><code>layout:'wide'</code><br><code>layout:'ultrawide'</code></td><td>As wide as the column, cropped to that shape. Don't add width or height.</td></tr>
+<tr><td>A square, 16:9 or 3:1 across the column</td><td><code>layout:'square'</code><br><code>layout:'wide'</code><br><code>layout:'ultrawide'</code></td><td>As wide as the column, cropped to that shape. To make it smaller, add <code>width</code> or <code>height</code>: <code>layout:'square' height:'400'</code> is at most 400 × 400.</td></tr>
 <tr><td>A small square beside the text</td><td><code>layout:'square-left'</code><br><code>layout:'square-right'</code></td><td>A square on the left or right, with the next paragraph wrapping around it. On phones it sits above the text. Put the shortcode just before that paragraph.</td></tr>
 </tbody>
 </table>
@@ -69,6 +69,7 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
 <h4>Examples</h4>
 <pre>{[ photo guid:'e6bae9fc-1234-5678-9abc-def012345678' ]}
 {[ photo guid:'e6bae9fc-1234-5678-9abc-def012345678' width:'1200' height:'630' ]}
+{[ photo keyword:'worship' layout:'square' height:'400' ]}
 {[ photo keyword:'worship' rating:'4' layout:'square-right' ]}</pre>",
                 "guid^|width^|height^|fit^crop|layout^|keyword^|keywordmatch^any|audience^|rating^0|class^|alt^",
                 "{%- assign pgpRender = 'single' -%}" + Include );
