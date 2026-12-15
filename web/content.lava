@@ -261,6 +261,19 @@
     if (!input || input.dataset.bound) { return; }
     input.dataset.bound = '1';
 
+    /* Sticky toolbar (CSS): a shadow under it once the photos scroll beneath it. A 1px
+       marker just above the toolbar leaves view (Rock's #content-wrapper scrolls) when it sticks. */
+    var toolbar = document.querySelector('.pgp-toolbar');
+    if (toolbar && window.IntersectionObserver) {
+        var stuckMarker = document.createElement('div');
+        stuckMarker.className = 'pgp-toolbar-marker';
+        stuckMarker.setAttribute('aria-hidden', 'true');
+        toolbar.parentNode.insertBefore(stuckMarker, toolbar);
+        new IntersectionObserver(function (entries) {
+            toolbar.classList.toggle('is-stuck', !entries[0].isIntersecting);
+        }).observe(stuckMarker);
+    }
+
     /* POST form fields to an endpoint and require a success marker in the reply.
        Same CSRF header Helix adds to htmx requests. */
     function postForm(url, data, okSelector) {
@@ -1869,6 +1882,19 @@
 /* Toolbar */
 /* Wraps on narrow windows instead of pushing Recover and Upload off screen */
 .pgp-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; }
+/* Sticky from tablet up (on a phone its rows would fill the screen): it stays at the top of
+   Rock's scrolling content area while the photos scroll under it, on the page's background
+   colour so they don't show through. Below Rock's header and the details panel (z-index 1030). */
+.pgp-toolbar-marker { height: 1px; margin-bottom: -1px; }
+@media (min-width: 768px) {
+    .pgp-toolbar {
+        position: sticky; top: 0; z-index: 20;
+        padding: 8px 0; margin-top: -8px;
+        background: var(--color-interface-softer, #f8f8fc);
+        transition: box-shadow .15s;
+    }
+    .pgp-toolbar.is-stuck { box-shadow: 0 8px 8px -8px rgb(0 0 0 / .45); }
+}
 .pgp-filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; align-items: center; min-width: 0; }
 .pgp-search-wrap { position: relative; flex: 1 1 200px; min-width: 180px; display: block; }
 .pgp-search { width: 100%; padding-right: 32px; }
