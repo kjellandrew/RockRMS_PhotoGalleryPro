@@ -116,6 +116,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                     Access = new
                     {
                         Browse = GetAllowTokens( rockContext, EntityTypeCache.Get<LavaApplication>().Id, app?.Id, "ExecuteView" ),
+                        Download = GetAllowTokens( rockContext, EntityTypeCache.Get<Page>().Id, PageCache.Get( new Guid( SystemGuid.DownloadPage ) )?.Id, Authorization.VIEW ),
                         Upload = GetAllowTokens( rockContext, EntityTypeCache.Get<LavaApplication>().Id, app?.Id, "ExecuteEdit" ),
                         AlwaysIncluded = Rock.SystemGuid.Group.GROUP_ADMINISTRATORS.ToLower()
                     }
@@ -434,17 +435,25 @@ ORDER BY g.[Name]", securityRoleTypeId ).ToList();
 
         public class RolesRequest
         {
-            /// <summary>Who may browse and download: role Guids, all-users or all-signed-in.</summary>
+            /// <summary>Who may browse: role Guids, all-users or all-signed-in.</summary>
             public List<string> Browse { get; set; }
+
+            /// <summary>
+            /// Who may download (they may also browse). Null (an older setup page) means the
+            /// same as Browse, as before Download was its own choice.
+            /// </summary>
+            public List<string> Download { get; set; }
 
             /// <summary>Who may upload and edit (they may also browse).</summary>
             public List<string> Upload { get; set; }
         }
 
         /// <summary>
-        /// Replaces the rules for browsing and uploading. Rock Administrators are always included.
-        /// Browse: Lava app Execute View, gallery page View, download page View.
+        /// Replaces the rules for browsing, downloading and uploading. Rock Administrators are always included.
+        /// Browse: Lava app Execute View, gallery page View.
+        /// Download: download page View (CanDownload, the Download endpoint and the gallery's Download button read it).
         /// Upload: Lava app Execute Edit, Photo Gallery Pro File Type Edit, keyword Defined Type Edit.
+        /// Upload includes Download, and Download includes Browse.
         /// Each gets one Allow rule per choice, then Deny All Users (unless All Users is chosen).
         /// </summary>
         [HttpPost]
@@ -480,10 +489,12 @@ ORDER BY g.[Name]", securityRoleTypeId ).ToList();
                 var admins = Rock.SystemGuid.Group.GROUP_ADMINISTRATORS.ToLower();
                 var upload = Clean( request?.Upload );
                 var browse = Clean( request?.Browse );
+                var download = request?.Download == null ? browse : Clean( request.Download );
 
-                // Admins always; uploaders may also browse
+                // Admins always; uploaders may also download, downloaders may also browse
                 upload = new[] { admins }.Concat( upload ).Distinct().ToList();
-                browse = new[] { admins }.Concat( upload ).Concat( browse ).Distinct().ToList();
+                download = new[] { admins }.Concat( upload ).Concat( download ).Distinct().ToList();
+                browse = new[] { admins }.Concat( download ).Concat( browse ).Distinct().ToList();
 
                 var app = GetApp( rockContext );
                 var galleryPage = PageCache.Get( new Guid( SystemGuid.GalleryPage ) );
@@ -498,7 +509,7 @@ ORDER BY g.[Name]", securityRoleTypeId ).ToList();
                 {
                     Tuple.Create( appTypeId, app?.Id, "ExecuteView", browse, "Gallery (Execute View)" ),
                     Tuple.Create( pageTypeId, galleryPage?.Id, Authorization.VIEW, browse, "Gallery page" ),
-                    Tuple.Create( pageTypeId, downloadPage?.Id, Authorization.VIEW, browse, "Download page" ),
+                    Tuple.Create( pageTypeId, downloadPage?.Id, Authorization.VIEW, download, "Download page" ),
                     Tuple.Create( appTypeId, app?.Id, "ExecuteEdit", upload, "Gallery (Execute Edit)" ),
                     Tuple.Create( EntityTypeCache.Get<BinaryFileType>().Id, proType?.Id, Authorization.EDIT, upload, "Photo Gallery Pro File Type" ),
                     Tuple.Create( EntityTypeCache.Get<DefinedType>().Id, keywords?.Id, Authorization.EDIT, upload, "Keyword list" )
@@ -582,6 +593,7 @@ WHERE [IsActive] = 1 AND [IsArchived] = 0" )
                 {
                     Saved = true,
                     Browse = browse.Select( t => Describe( t, roles ) ).ToList(),
+                    Download = download.Select( t => Describe( t, roles ) ).ToList(),
                     Upload = upload.Select( t => Describe( t, roles ) ).ToList(),
                     Updated = changed,
                     Missing = missing

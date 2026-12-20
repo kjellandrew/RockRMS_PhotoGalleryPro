@@ -1,0 +1,33 @@
+{%- comment -%}
+    What the current person may do beyond browsing, for showing or hiding controls. The endpoints
+    and the Download REST action check again on the server; this only tidies the screen.
+    Outputs words, because variables assigned inside an include don't reach the template that
+    includes it. Use it like this:
+        {%- capture pgpRights -%}{%- include '~/Plugins/dev_uplands/PhotoGalleryPro/rights.lava' -%}{%- endcapture -%}
+        {%- assign canEdit = false -%}{%- if pgpRights contains 'edit' -%}{%- assign canEdit = true -%}{%- endif -%}
+      edit:     Edit on the Photo Gallery Pro File Type (the Permissions tab's "Upload and edit")
+      download: View on the download page (its "Download"), or edit
+    Needs fileTypeId (from rigging) and the Sql and RockEntity commands. Entity commands find
+    nothing with where:'Guid == …', so the download page's Id comes from SQL.
+{%- endcomment -%}
+{%- if CurrentPerson -%}
+    {%- assign pgpEdit = false -%}
+    {%- assign pgpDownload = false -%}
+    {%- binaryfiletype id:'{{ fileTypeId }}' -%}
+        {%- assign pgpEdit = binaryfiletype | HasRightsTo:'Edit' -%}
+    {%- endbinaryfiletype -%}
+    {%- if pgpEdit -%}
+        {%- assign pgpDownload = true -%}
+    {%- else -%}
+        {%- sql return:'pgpDownloadPage' -%}
+        SELECT [Id] FROM [Page] WHERE [Guid] = '4fa62016-abf9-4cfb-9b57-45731b2e0527'
+        {%- endsql -%}
+        {%- assign pgpDownloadPageId = pgpDownloadPage[0].Id | Default:0 -%}
+        {%- if pgpDownloadPageId > 0 -%}
+            {%- page id:'{{ pgpDownloadPageId }}' -%}
+                {%- assign pgpDownload = page | HasRightsTo:'View' -%}
+            {%- endpage -%}
+        {%- endif -%}
+    {%- endif -%}
+    {%- if pgpEdit -%}edit {% endif -%}{%- if pgpDownload -%}download{%- endif -%}
+{%- endif -%}

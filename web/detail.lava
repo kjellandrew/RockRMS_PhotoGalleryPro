@@ -11,6 +11,10 @@
 {%- assign restored = QueryString.restored | AsBoolean -%}
 {%- comment -%} part=preview: only the preview block (it polls itself while the photo is processing) {%- endcomment -%}
 {%- assign part = QueryString.part | Default:'' -%}
+{%- comment -%} canEdit / canDownload: hide Download, the original link, GUID and Build URL from people without those rights {%- endcomment -%}
+{%- capture pgpRights -%}{%- include '~/Plugins/dev_uplands/PhotoGalleryPro/rights.lava' -%}{%- endcapture -%}
+{%- assign canEdit = false -%}{%- if pgpRights contains 'edit' -%}{%- assign canEdit = true -%}{%- endif -%}
+{%- assign canDownload = false -%}{%- if pgpRights contains 'download' -%}{%- assign canDownload = true -%}{%- endif -%}
 
 {%- comment -%}
     Resolve the GUID to an Id within this File Type only (deleted = IsTemporary, not yet purged),
@@ -88,9 +92,15 @@ WHERE bf.Guid = @FileGuid
 {%- comment -%} Preview: the mid-res (or small original); a placeholder until the thumbnail exists {%- endcomment -%}
 {%- capture preview -%}
 {%- if ready -%}
+{%- if canDownload -%}
 <a class="pgp-detail-preview" data-pgp-ready href="/GetFile.ashx?guid={{ guid }}" target="_blank" rel="noopener" title="Open original">
     <img class="pgp-detail-img" src="/GetImage.ashx?guid={{ imageGuid }}&w={{ detailWidth }}&v={{ imageVersion }}" alt="">
 </a>
+{%- else -%}
+<div class="pgp-detail-preview" data-pgp-ready>
+    <img class="pgp-detail-img" src="/GetImage.ashx?guid={{ imageGuid }}&w={{ detailWidth }}&v={{ imageVersion }}" alt="">
+</div>
+{%- endif -%}
 {%- elsif status == 'Failed' -%}
 <div class="pgp-detail-preview pgp-detail-pending is-failed">
     <span><i class="ti ti-alert-triangle"></i> Processing failed</span>
@@ -206,16 +216,18 @@ ORDER BY CASE WHEN l.Id IS NOT NULL THEN 0
                     title="Flag this photo (consent withdrawn, outdated, poor quality…)" aria-label="Flag"
                     data-guid="{{ binaryfile.Guid }}" data-name="{{ binaryfile.FileName | Escape }}"><i class="ti ti-flag"></i></button>
             {%- endif -%}
+            {%- if canDownload -%}
             <button type="button" class="btn btn-default btn-sm pgp-detail-download pgp-icon-btn"
                     title="Download (pick a size; downloads are logged)" aria-label="Download"
                     data-name="{{ binaryfile.FileName | Escape }}" data-link="{{ downloadLink | Escape }}"><i class="ti ti-download"></i></button>
+            {%- endif -%}
             {%- endunless -%}
             <button type="button" class="pgp-close" aria-label="Close" title="Close"
                     onclick="this.closest('#pgp-detail').innerHTML='';"><i class="ti ti-x"></i></button>
         </div>
         <div id="pgp-status" class="pgp-detail-status">{% if saved %}<div class="pgp-saved"><i class="ti ti-check"></i> Saved</div>{% elsif restored %}<div class="pgp-saved"><i class="ti ti-check"></i> Recovered</div>{% endif %}</div>
     </div>
-    {%- unless isDeleted -%}
+    {%- if canDownload and isDeleted == false -%}
     {%- comment -%} The download dialog's sizes (content.lava shows them in a modal) {%- endcomment -%}
     {%- assign dlGuid = binaryfile.Guid -%}{%- assign dlFileName = binaryfile.FileName -%}
     {%- assign dlWidth = binaryfile.Width -%}{%- assign dlHeight = binaryfile.Height -%}{%- assign dlFileSize = binaryfile.FileSize -%}
@@ -226,7 +238,7 @@ ORDER BY CASE WHEN l.Id IS NOT NULL THEN 0
         {% include '~/Plugins/dev_uplands/PhotoGalleryPro/download-sizes.lava' %}
         <p class="pgp-dl-note">Downloads are logged with your name.</p>
     </template>
-    {%- endunless -%}
+    {%- endif -%}
 
     {{ preview }}
 
@@ -401,6 +413,8 @@ ORDER BY i.InteractionDateTime DESC;
 
     </lava-form>
 
+    {%- comment -%} GUID and Build URL: for people who can upload and edit (they place photos on pages) {%- endcomment -%}
+    {%- if canEdit -%}
     <div class="pgp-copy">
         <span class="pgp-copy-label">GUID</span>
         <div class="pgp-copy-row">
@@ -421,6 +435,7 @@ ORDER BY i.InteractionDateTime DESC;
         </div>
         {%- endif -%}
     </div>
+    {%- endif -%}
 
     <div class="pgp-detail-foot">
         {%- if ready -%}

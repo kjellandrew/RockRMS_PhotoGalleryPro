@@ -64,16 +64,20 @@ Open **Admin Tools → Installed Plugins → Photo Gallery Pro**.
 
 - **Checklist**: migrations, storage provider, container, storage test, the job, image processing (and 64-bit), the Lava Application, the gallery page and the shortcodes. Each problem links to the Rock screen that fixes it.
 - **Storage**: enter the container for both File Types, or leave it blank for the provider's default. **Test** writes, reads back and deletes a small file in each folder; **Test and save** saves only if the test passes. Photos already uploaded stay where they are.
-- **Who can use the gallery**: tick roles for *Browse and download* and *Upload and edit*. "All Users" and "All signed-in people" are offered too. Rock Administrators are always included. Saving replaces the rules on the gallery's Lava Application, the gallery and download pages, the Photo Gallery Pro File Type and the keyword list.
+- **Who can use the gallery**: tick roles for *Browse*, *Download* and *Upload and edit*. Each includes the ones before it. "All Users" and "All signed-in people" are offered too. Rock Administrators are always included. Saving replaces the rules on the gallery's Lava Application, the gallery and download pages, the Photo Gallery Pro File Type and the keyword list.
+  - *Browse*: open the gallery, search, view details and previews.
+  - *Download*: also the Download button (sizes, logged) and the details preview's link to the original. Stored as View on the download page.
+  - *Upload and edit*: also upload, edit, rate, delete and recover, and the GUID and Build URL tools (in the details panel and on the filmstrip).
+  - This hides the ways to get a full-size copy. It can't stop someone saving a preview they can see, and photo files stay reachable by link, because the website's pages show them.
 
-Default access after install:
+Default access after install (Download starts out the same as Browse):
 
-| Role | Browse and download | Upload and edit |
-|---|---|---|
-| RSR - Rock Administration | ✓ | ✓ |
-| WEB - Administration | ✓ | ✓ |
-| RSR - Staff Workers | ✓ | |
-| RSR - Staff Like Workers | ✓ | |
+| Role | Browse | Download | Upload and edit |
+|---|---|---|---|
+| RSR - Rock Administration | ✓ | ✓ | ✓ |
+| WEB - Administration | ✓ | ✓ | ✓ |
+| RSR - Staff Workers | ✓ | ✓ | |
+| RSR - Staff Like Workers | ✓ | ✓ | |
 
 The setup page itself is open to Rock Administrators. Granting View on it grants setup, including the Cleanup tab.
 

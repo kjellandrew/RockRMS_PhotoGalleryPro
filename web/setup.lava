@@ -3,7 +3,7 @@
     Everything is loaded and saved through the plugin's Setup REST actions:
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Info
       POST /api/dev_uplands/PhotoGalleryPro/Setup/Storage  { Container, Save }
-      POST /api/dev_uplands/PhotoGalleryPro/Setup/Roles    { Browse: [], Upload: [] }
+      POST /api/dev_uplands/PhotoGalleryPro/Setup/Roles    { Browse: [], Download: [], Upload: [] }
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Library
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Cleanup
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Duplicates
@@ -130,10 +130,14 @@
         </div>
         <div class="panel-body">
             <p>
-                <strong>Browse and download</strong>: open the gallery, search, view details and download.
-                <strong>Upload and edit</strong>: also upload, edit details, rate, delete and recover.
-                Rock Administrators can always do both. Saving replaces the rules on the gallery, its pages,
-                the Photo Gallery Pro File Type and the keyword list.
+                <strong>Browse</strong>: open the gallery, search and view details.
+                <strong>Download</strong>: also the Download button and the link to the original.
+                <strong>Upload and edit</strong>: also upload, edit details, rate, delete and recover, copy GUIDs and build image URLs.
+                Each column includes the ones before it. Rock Administrators can always do everything. Saving replaces
+                the rules on the gallery, its pages, the Photo Gallery Pro File Type and the keyword list.
+            </p>
+            <p class="text-muted small">
+                This hides the ways to get a full-size copy; it can't stop someone saving a preview they can see.
             </p>
             <div class="pgp-setup-row">
                 <input type="search" class="form-control input-sm" id="pgp-setup-filter" placeholder="Filter roles" autocomplete="off">
@@ -144,11 +148,12 @@
                     <thead>
                         <tr>
                             <th>Role</th>
-                            <th class="text-center">Browse and download</th>
+                            <th class="text-center">Browse</th>
+                            <th class="text-center">Download</th>
                             <th class="text-center">Upload and edit</th>
                         </tr>
                     </thead>
-                    <tbody id="pgp-setup-roles"><tr><td colspan="3" class="text-muted">Loading…</td></tr></tbody>
+                    <tbody id="pgp-setup-roles"><tr><td colspan="4" class="text-muted">Loading…</td></tr></tbody>
                 </table>
             </div>
             <div id="pgp-setup-roles-warning" class="alert alert-warning pgp-setup-hide"></div>
@@ -172,7 +177,7 @@
 .pgp-setup-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .pgp-setup-row .form-control { flex: 1 1 240px; max-width: 360px; }
 .pgp-setup-only { font-weight: normal; margin: 0; }
-.pgp-setup-roles td:not(:first-child), .pgp-setup-roles th:not(:first-child) { width: 170px; }
+.pgp-setup-roles td:not(:first-child), .pgp-setup-roles th:not(:first-child) { width: 140px; }
 .pgp-setup-roles td.pgp-setup-special { font-style: italic; }
 .pgp-setup-roles .pgp-setup-members { opacity: .6; font-size: 12px; margin-left: 6px; }
 .pgp-setup-storage-current { margin-bottom: 12px; }
@@ -217,7 +222,7 @@
     if (!root) { return; }
 
     var info = null;
-    var state = { browse: [], upload: [] };
+    var state = { browse: [], download: [], upload: [] };
     var ALL_USERS = 'all-users', ALL_SIGNED_IN = 'all-signed-in';
 
     function el(id) { return document.getElementById(id); }
@@ -417,27 +422,31 @@
         var onlyChosen = el('pgp-setup-only-chosen').checked;
 
         var html = rows().filter(function (r) {
-            var chosen = r.Guid === admins || has(state.browse, r.Guid) || has(state.upload, r.Guid);
+            var chosen = r.Guid === admins || has(state.browse, r.Guid) || has(state.download, r.Guid) || has(state.upload, r.Guid);
             if (onlyChosen && !chosen) { return false; }
             return !filter || r.Name.toLowerCase().indexOf(filter) >= 0;
         }).map(function (r) {
             var isAdmins = r.Guid === admins;
             var up = isAdmins || has(state.upload, r.Guid);
-            var br = up || has(state.browse, r.Guid);
+            var dl = up || has(state.download, r.Guid);
+            var br = dl || has(state.browse, r.Guid);
             return '<tr data-guid="' + esc(r.Guid) + '">' +
                 '<td' + (r.special ? ' class="pgp-setup-special"' : '') + '>' + esc(r.Name) +
                 (r.special ? '' : '<span class="pgp-setup-members">' + r.Members + ' ' + (r.Members === 1 ? 'member' : 'members') + '</span>') +
                 (isAdmins ? '<span class="pgp-setup-members">always</span>' : '') + '</td>' +
-                '<td class="text-center"><input type="checkbox" data-kind="browse"' + (br ? ' checked' : '') + (up ? ' disabled' : '') + ' aria-label="Browse and download: ' + esc(r.Name) + '"></td>' +
+                '<td class="text-center"><input type="checkbox" data-kind="browse"' + (br ? ' checked' : '') + (dl ? ' disabled' : '') + ' aria-label="Browse: ' + esc(r.Name) + '"></td>' +
+                '<td class="text-center"><input type="checkbox" data-kind="download"' + (dl ? ' checked' : '') + (up ? ' disabled' : '') + ' aria-label="Download: ' + esc(r.Name) + '"></td>' +
                 '<td class="text-center"><input type="checkbox" data-kind="upload"' + (up ? ' checked' : '') + (isAdmins ? ' disabled' : '') + ' aria-label="Upload and edit: ' + esc(r.Name) + '"></td>' +
                 '</tr>';
         }).join('');
 
-        el('pgp-setup-roles').innerHTML = html || '<tr><td colspan="3" class="text-muted">No roles match.</td></tr>';
+        el('pgp-setup-roles').innerHTML = html || '<tr><td colspan="4" class="text-muted">No roles match.</td></tr>';
 
         var warn = [];
         if (has(state.upload, ALL_USERS)) { warn.push('Upload and edit is open to everyone, including people who are not signed in.'); }
         else if (has(state.upload, ALL_SIGNED_IN)) { warn.push('Upload and edit is open to every signed-in person.'); }
+        if (has(state.download, ALL_USERS)) { warn.push('Downloading is open to everyone, including people who are not signed in.'); }
+        else if (has(state.download, ALL_SIGNED_IN)) { warn.push('Downloading is open to every signed-in person.'); }
         if (has(state.browse, ALL_USERS)) { warn.push('The gallery is open to everyone, including people who are not signed in.'); }
         var w = el('pgp-setup-roles-warning');
         w.innerHTML = warn.map(esc).join('<br>');
@@ -451,6 +460,9 @@
         var guid = row.getAttribute('data-guid');
         if (box.getAttribute('data-kind') === 'upload') {
             toggle(state.upload, guid, box.checked);
+            if (box.checked) { toggle(state.download, guid, true); toggle(state.browse, guid, true); }
+        } else if (box.getAttribute('data-kind') === 'download') {
+            toggle(state.download, guid, box.checked);
             if (box.checked) { toggle(state.browse, guid, true); }
         } else {
             toggle(state.browse, guid, box.checked);
@@ -466,7 +478,7 @@
         var button = this, out = el('pgp-setup-roles-result');
         button.disabled = true;
         out.innerHTML = '<i class="ti ti-loader-2 pgp-spin"></i> Saving…';
-        request('POST', 'Roles', { Browse: state.browse, Upload: state.upload })
+        request('POST', 'Roles', { Browse: state.browse, Download: state.download, Upload: state.upload })
             .then(function (r) {
                 out.innerHTML = '<span class="text-success"><i class="ti ti-check"></i> Saved.</span> ' +
                     (r.Missing && r.Missing.length ? '<span class="text-warning">Not found: ' + esc(r.Missing.join(', ')) + '.</span>' : '');
@@ -483,6 +495,7 @@
             info = r;
             state.browse = (r.Access.Browse || []).slice();
             state.upload = (r.Access.Upload || []).slice();
+            state.download = (r.Access.Download || []).slice();
             renderChecks();
             loadLibrary();
             renderStorage();

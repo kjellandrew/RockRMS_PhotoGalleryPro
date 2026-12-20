@@ -476,8 +476,12 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
                 {%- endfor -%}
             </span>
         </div>
+        {%- comment -%} Build URL: only for people who can upload and edit (rights.lava) {%- endcomment -%}
+        {%- capture pgpRights -%}{%- include '~/Plugins/dev_uplands/PhotoGalleryPro/rights.lava' -%}{%- endcapture -%}
+        {%- assign canEdit = false -%}{%- if pgpRights contains 'edit' -%}{%- assign canEdit = true -%}{%- endif -%}
+        {%- assign canDownload = false -%}{%- if pgpRights contains 'download' -%}{%- assign canDownload = true -%}{%- endif -%}
         <div class="pgp-stage-tools">
-            <button type="button" class="pgp-stage-btn pgp-url-open" title="Build an image URL"><i class="ti ti-link"></i> Build URL</button>
+            {%- if canEdit -%}<button type="button" class="pgp-stage-btn pgp-url-open" title="Build an image URL"><i class="ti ti-link"></i> Build URL</button>{%- endif -%}
             <button type="button" class="pgp-stage-btn pgp-details-toggle" aria-pressed="false" title="Show or hide details"><i class="ti ti-info-circle"></i> Details</button>
         </div>
         {%- comment -%}
