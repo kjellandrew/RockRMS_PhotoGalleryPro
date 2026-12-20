@@ -92,6 +92,7 @@ namespace dev.uplands.PhotoGalleryPro
         public const string SetupKeywordsRestAction = "96d3d14f-2d92-4629-ba7c-70a24a00c8a9";
         public const string SetupKeywordsDeleteRestAction = "6c4d107d-4f3a-4b22-8b3b-b52274185d1d";
         public const string SetupKeywordsMergeRestAction = "b70ec033-0e4a-444a-81bf-39b1bdac7c62";
+        public const string SetupLibraryRestAction = "76789b79-742d-441d-b4c9-064f77bafbe9";
 
         #endregion
 
@@ -222,6 +223,13 @@ namespace dev.uplands.PhotoGalleryPro
         /// <summary>Site-level HTML Content block in the internal site's Header zone that loads web/picker.js.</summary>
         public const string PickerLoaderBlock = "14d6e1d2-33c1-493f-b7e1-aa4dad8d7ef0";
         public const string PickerLoaderHtmlContent = "277bd00b-8526-4ce5-ad43-de77de2150a8";
+
+        #endregion
+
+        #region Photo attribute (migration 22)
+
+        /// <summary>Field type "Photo Gallery Pro Photo": an attribute that holds one gallery photo's Guid.</summary>
+        public const string PhotoFieldType = "3321fd16-de9a-4089-a6fc-e70088154c10";
 
         #endregion
 

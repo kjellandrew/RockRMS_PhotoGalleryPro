@@ -9,8 +9,21 @@
 <div class="pgp">
     <div class="pgp-toolbar">
         <div class="pgp-filters" id="pgp-filters">
-            <span class="pgp-search-wrap">
-                <input type="search" name="q" class="form-control pgp-search"
+            {%- comment -%} One box: the scope menu sits inside the search field, on its left.
+                The gallery always sends scope, so browse's own default (tags, used by the picker) doesn't apply here. {%- endcomment -%}
+            <span class="form-control pgp-search-wrap">
+                <select name="scope" class="pgp-scope" aria-label="Search in" title="Search in"
+                        hx-get="^/{{ appSlug }}/browse"
+                        hx-trigger="change"
+                        hx-target="#pgp-grid"
+                        hx-include="#pgp-filters">
+                    <option value="keywords">Keywords</option>
+                    <option value="audience">Audience</option>
+                    <option value="events">Events</option>
+                    <option value="description">Description</option>
+                    <option value="all">All</option>
+                </select>
+                <input type="search" name="q" class="pgp-search"
                        placeholder="Search"
                        onkeydown="if (event.key === 'Enter') { event.preventDefault(); }"
                        hx-get="^/{{ appSlug }}/browse"
@@ -19,18 +32,20 @@
                        hx-include="#pgp-filters">
                 <button type="button" class="pgp-search-clear" aria-label="Clear search" title="Clear search">&times;</button>
             </span>
-            <select name="scope" class="form-control pgp-scope" aria-label="Search in" title="Search in"
-                    hx-get="^/{{ appSlug }}/browse"
-                    hx-trigger="change"
-                    hx-target="#pgp-grid"
-                    hx-include="#pgp-filters">
-                <option value="tags">Keywords &amp; audience</option>
-                <option value="keywords">Keywords</option>
-                <option value="audience">Audience</option>
-                <option value="events">Events</option>
-                <option value="description">Description</option>
-                <option value="all">All</option>
-            </select>
+            {%- comment -%} Event filter: set by the filmstrip's event pill or an Events card, cleared with the chip's × {%- endcomment -%}
+            <input type="hidden" name="event" id="pgp-event-filter" value="">
+            <span class="pgp-event-chip" id="pgp-event-chip">
+                <i class="ti ti-calendar-event"></i>
+                <span class="pgp-event-chip-name" id="pgp-event-chip-name"></span>
+                <button type="button" class="pgp-event-chip-clear" aria-label="Show all photos" title="Show all photos">&times;</button>
+            </span>
+            {%- comment -%} Cleanup filter: set by a link from the setup page's Cleanup tab (cleanup=flagged|old|nodate), cleared with the chip's × {%- endcomment -%}
+            <input type="hidden" name="cleanup" id="pgp-cleanup-filter" value="">
+            <span class="pgp-event-chip pgp-cleanup-chip" id="pgp-cleanup-chip">
+                <i class="ti ti-filter"></i>
+                <span class="pgp-event-chip-name" id="pgp-cleanup-chip-name"></span>
+                <button type="button" class="pgp-cleanup-chip-clear" aria-label="Show all photos" title="Show all photos">&times;</button>
+            </span>
             <div class="pgp-rating-filter" id="pgp-rating-filter" title="Filter by rating (click the selected star again to clear)"
                  hx-get="^/{{ appSlug }}/browse"
                  hx-trigger="change, pgp:filter"
@@ -55,9 +70,9 @@
                        hx-trigger="change"
                        hx-target="#pgp-grid"
                        hx-include="#pgp-filters">
-                <i class="ti ti-heart"></i> Favorites
+                <i class="ti ti-heart"></i><span class="sr-only">Favorites</span>
             </label>
-            <select name="sort" class="form-control pgp-sort"
+            <select name="sort" class="form-control pgp-sort" aria-label="Sort" title="Sort"
                     hx-get="^/{{ appSlug }}/browse"
                     hx-trigger="change"
                     hx-target="#pgp-grid"
@@ -66,6 +81,13 @@
                 <option value="oldest">Oldest</option>
                 <option value="name">Name</option>
             </select>
+            {%- comment -%} Tile size: a viewing preference kept in this browser (localStorage pgp.grid.zoom),
+                not a filter. Plain buttons with no name, so hx-include doesn't send them to browse. {%- endcomment -%}
+            <div class="btn-group pgp-zoom" role="group" aria-label="Tile size">
+                <button type="button" class="btn btn-default" data-zoom="s" title="Small tiles" aria-pressed="false"><i class="ti ti-photo pgp-zoom-s"></i><span class="sr-only">Small tiles</span></button>
+                <button type="button" class="btn btn-default" data-zoom="m" title="Medium tiles" aria-pressed="true"><i class="ti ti-photo pgp-zoom-m"></i><span class="sr-only">Medium tiles</span></button>
+                <button type="button" class="btn btn-default" data-zoom="l" title="Large tiles" aria-pressed="false"><i class="ti ti-photo pgp-zoom-l"></i><span class="sr-only">Large tiles</span></button>
+            </div>
             {%- comment -%} Views: grid, filmstrip, events (one card per linked event) and deleted (recover) {%- endcomment -%}
             <div class="btn-group pgp-view" role="radiogroup" aria-label="View"
                  hx-get="^/{{ appSlug }}/browse"
@@ -77,21 +99,6 @@
                 <label class="btn btn-default" title="Events"><input type="radio" name="view" value="events"><i class="ti ti-calendar-event"></i><span class="sr-only">Events</span></label>
                 <label class="btn btn-default" title="Deleted photos. Recover them until Rock's cleanup job removes them, about a day after deletion"><input type="radio" name="view" value="deleted"><i class="ti ti-trash"></i><span class="sr-only">Deleted</span></label>
             </div>
-            {%- comment -%} Event filter: set by the filmstrip's event pill, cleared with the chip's × {%- endcomment -%}
-            <input type="hidden" name="event" id="pgp-event-filter" value="">
-            <span class="pgp-event-chip" id="pgp-event-chip">
-                <i class="ti ti-calendar-event"></i>
-                <span class="pgp-event-chip-name" id="pgp-event-chip-name"></span>
-                <button type="button" class="pgp-event-chip-clear" aria-label="Show all photos" title="Show all photos">&times;</button>
-            </span>
-            {%- comment -%} Cleanup filter: set by a link from the setup page's Cleanup tab (cleanup=flagged|old|nodate), cleared with the chip's × {%- endcomment -%}
-            <input type="hidden" name="cleanup" id="pgp-cleanup-filter" value="">
-            <span class="pgp-event-chip pgp-cleanup-chip" id="pgp-cleanup-chip">
-                <i class="ti ti-filter"></i>
-                <span class="pgp-event-chip-name" id="pgp-cleanup-chip-name"></span>
-                <button type="button" class="pgp-cleanup-chip-clear" aria-label="Show all photos" title="Show all photos">&times;</button>
-            </span>
-            <span id="pgp-count" class="pgp-count"></span>
         </div>
         <label class="btn btn-primary pgp-upload-btn" for="pgp-file-input">
             <i class="ti ti-upload"></i> Upload
@@ -937,17 +944,52 @@
     });
 
     /* Details panel: fixed to the window so its whole height is always on screen. Its top
-       follows the gallery until the gallery scrolls under Rock's header (the page scrolls
-       inside #content-wrapper, not the window); its right edge lines up with the gallery. */
+       follows the gallery until it reaches the bottom of the sticky toolbar (or Rock's header
+       on a phone, where the toolbar scrolls away; the page scrolls inside #content-wrapper,
+       not the window), so it never covers the toolbar; its right edge lines up with the gallery. */
     var scrollHost = document.getElementById('content-wrapper');
     var positionQueued = false;
     function positionDetail() {
         positionQueued = false;
         var body = dropZone.getBoundingClientRect();
         var minTop = (scrollHost ? Math.max(0, scrollHost.getBoundingClientRect().top) : 0) + 12;
+        if (toolbar) { minTop = Math.max(minTop, toolbar.getBoundingClientRect().bottom + 8); }
         detail.style.top = Math.max(minTop, body.top) + 'px';
         detail.style.right = Math.max(8, window.innerWidth - body.right) + 'px';
     }
+
+    /* The current photo (the one in the details panel) gets an outline in the theme colour,
+       and stays in view: opening or closing the panel narrows or widens the grid, which
+       moves the tiles, so scroll the current tile back into view (nearest edge, below the
+       sticky toolbar via scroll-margin-top). The filmstrip marks its own thumb (is-active). */
+    var currentGuid = '';
+    function markCurrent() {
+        grid.querySelectorAll('.pgp-card-wrap.is-current').forEach(function (el) { el.classList.remove('is-current'); });
+        if (!currentGuid) { return null; }
+        var card = grid.querySelector('.pgp-card[data-guid="' + currentGuid + '" i]');
+        var wrap = card && card.closest('.pgp-card-wrap');
+        if (wrap) { wrap.classList.add('is-current'); }
+        return wrap;
+    }
+    function syncCurrent() {
+        var panel = detail.querySelector('.pgp-detail-panel[data-guid]');
+        var guid = panel ? panel.dataset.guid.toLowerCase() : '';
+        var changed = guid !== currentGuid;
+        var reveal = guid || currentGuid; /* closing: keep the photo you were looking at in view */
+        currentGuid = guid;
+        markCurrent();
+        if (!changed || !reveal) { return; }
+        window.requestAnimationFrame(function () {
+            var card = grid.querySelector('.pgp-card[data-guid="' + reveal + '" i]');
+            if (!card) { return; }
+            var wrap = card.closest('.pgp-card-wrap');
+            /* Clear of the sticky toolbar, whose height grows when it wraps */
+            var sticky = toolbar && getComputedStyle(toolbar).position === 'sticky';
+            wrap.style.scrollMarginTop = ((sticky ? toolbar.offsetHeight : 0) + 16) + 'px';
+            wrap.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        });
+    }
+    if (window.MutationObserver) { new MutationObserver(syncCurrent).observe(detail, { childList: true }); }
     function queuePosition() {
         if (positionQueued) { return; }
         positionQueued = true;
@@ -1200,6 +1242,7 @@
     /* Re-check arrows and the Details toggle after any swap (infinite scroll, panel loads) */
     document.body.addEventListener('htmx:afterSettle', function () {
         positionDetail();
+        markCurrent();
         enhancePickers();
         trySelectPending();
         restoreActiveThumb();
@@ -1619,6 +1662,23 @@
        Going to or from Deleted, or to Events, closes the open panel (it belongs to the other list). */
     var galleryRoot = document.querySelector('.pgp');
     var searchInput = document.querySelector('.pgp-search');
+    /* Tile size (Small / Medium / Large): grid, deleted and events views; kept per browser */
+    var zoomKey = 'pgp.grid.zoom';
+    function setZoom(value) {
+        if (['s', 'm', 'l'].indexOf(value) < 0) { value = 'm'; }
+        galleryRoot.dataset.zoom = value;
+        document.querySelectorAll('.pgp-zoom [data-zoom]').forEach(function (b) {
+            b.setAttribute('aria-pressed', b.dataset.zoom === value ? 'true' : 'false');
+        });
+    }
+    try { setZoom(localStorage.getItem(zoomKey)); } catch (e) { setZoom('m'); }
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest('.pgp-zoom [data-zoom]');
+        if (!button) { return; }
+        setZoom(button.dataset.zoom);
+        try { localStorage.setItem(zoomKey, button.dataset.zoom); } catch (err) { /* private mode */ }
+    });
+
     function setViewState(value) {
         var previous = galleryRoot.dataset.view || 'grid';
         galleryRoot.dataset.view = value;
@@ -1800,7 +1860,7 @@
         var q = field('q').value.trim();
         var view = filters.querySelector('[name="view"]:checked');
         if (q) { params.set('q', q); }
-        if (field('scope').value !== 'tags') { params.set('scope', field('scope').value); }
+        if (field('scope').value !== 'keywords') { params.set('scope', field('scope').value); }
         if (ratingFilterValue.value !== '') {
             params.set('rating', ratingFilterValue.value);
             if (field('ratingop').value !== 'gte') { params.set('ratingop', field('ratingop').value); }
@@ -1896,8 +1956,25 @@
     .pgp-toolbar.is-stuck { box-shadow: 0 8px 8px -8px rgb(0 0 0 / .45); }
 }
 .pgp-filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; align-items: center; min-width: 0; }
-.pgp-search-wrap { position: relative; flex: 1 1 200px; min-width: 180px; display: block; }
-.pgp-search { width: 100%; padding-right: 32px; }
+/* The wrap carries the theme's form-control look; the scope menu and the field inside are borderless */
+.pgp-search-wrap {
+    position: relative; flex: 1 1 260px; min-width: 220px;
+    display: flex; align-items: stretch; padding: 0; overflow: hidden;
+}
+.pgp-search-wrap:focus-within { border-color: var(--color-primary, #66afe9); }
+.pgp-scope {
+    flex: 0 0 auto; max-width: 45%; padding: 0 22px 0 10px; margin: 0;
+    border: 0; border-right: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 0;
+    background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238b8ba7'/%3E%3C/svg%3E") no-repeat right 8px center;
+    -webkit-appearance: none; appearance: none;
+    color: var(--color-interface-strong, #3d444d); font-size: 13px; cursor: pointer;
+}
+.pgp-scope:focus { outline: none; background-color: var(--color-interface-softer, #f8f8fc); }
+.pgp-scope option { color: initial; background: initial; }
+.pgp-search {
+    flex: 1 1 auto; min-width: 0; padding: 0 32px 0 10px; margin: 0;
+    border: 0; background: transparent; color: inherit; box-shadow: none; outline: none;
+}
 .pgp-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .pgp-search-clear {
     position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
@@ -1907,7 +1984,23 @@
 }
 .pgp-search-clear:hover { color: var(--color-interface-strongest, #0a0a0a); background: var(--color-interface-soft, #d9d9e3); }
 .pgp-search:placeholder-shown + .pgp-search-clear { display: none; }
-.pgp-sort { flex: 0 0 140px; }
+.pgp-sort { flex: 0 0 auto; width: auto; }
+.pgp-fav-toggle { padding-left: 10px; padding-right: 10px; }
+.pgp-fav-toggle .ti { font-size: 16px; vertical-align: -2px; }
+.pgp-fav-toggle:has(input:checked) .ti { color: var(--color-danger-strong, #d70015); }
+
+/* Tile size: the same photo icon at three sizes; pushes it and the views to the right */
+.pgp-zoom { display: inline-flex; flex: 0 0 auto; margin-left: auto; }
+.pgp-zoom .btn { padding-left: 8px; padding-right: 8px; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; }
+.pgp-zoom .pgp-zoom-s { font-size: 12px; }
+.pgp-zoom .pgp-zoom-m { font-size: 15px; }
+.pgp-zoom .pgp-zoom-l { font-size: 19px; }
+.pgp-zoom .btn[aria-pressed="true"] {
+    background: var(--color-interface-soft, #e6e6e6);
+    color: var(--color-interface-strongest, #0a0a0a);
+    box-shadow: inset 0 2px 4px rgba(0,0,0,.125);
+}
+.pgp[data-view="filmstrip"] .pgp-zoom { opacity: .4; pointer-events: none; }
 .pgp-upload-btn { flex: 0 0 auto; margin: 0; }
 .pgp-file-input { display: none !important; }
 
@@ -2001,6 +2094,9 @@
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: 12px;
 }
+/* Tile size (Medium is the rule above). Large stops at 300 px: thumbnails are 640 px wide, sharp up to about 320 px on high-DPI screens */
+.pgp[data-zoom="s"] .pgp-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.pgp[data-zoom="l"] .pgp-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .pgp-detail:empty { display: none; }
 /* Fixed to the window (top/right set by positionDetail); the grid leaves room for it */
 .pgp-detail {
@@ -2045,6 +2141,11 @@
 .pgp-select:hover { color: rgba(255,255,255,.7); }
 .pgp-card-wrap.is-selected .pgp-select { color: #fff; background: var(--color-primary, #ee7725); border-color: var(--color-primary, #ee7725); }
 .pgp-card-wrap.is-selected > .pgp-card { outline: 3px solid var(--color-primary, #ee7725); outline-offset: -1px; }
+/* Current photo (open in the details panel): a ring just outside the tile, so it reads apart
+   from a batch selection (a line inside the tile). The script sets scroll-margin-top to clear
+   the sticky toolbar when it reveals a tile. */
+.pgp-card-wrap { scroll-margin-bottom: 16px; }
+.pgp-card-wrap.is-current > .pgp-card { outline: 3px solid var(--color-primary, #ee7725); outline-offset: 3px; }
 .pgp.is-selecting .pgp-card { cursor: copy; }
 /* Batch panel */
 .pgp-batch-thumbs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 12px; }
@@ -2083,9 +2184,10 @@
     overflow: hidden; text-align: left; cursor: pointer;
 }
 .pgp-card:hover, .pgp-card:focus-visible { border-color: var(--color-interface-medium, #8b8ba7); outline: none; }
+/* contain, not cover: the whole photo shows, so portrait and landscape are easy to tell apart */
 .pgp-card img {
     display: block; width: 100%; height: auto;
-    aspect-ratio: 4 / 3; object-fit: cover; background: var(--color-interface-soft, #d9d9e3);
+    aspect-ratio: 4 / 3; object-fit: contain; background: var(--color-interface-soft, #d9d9e3);
 }
 .pgp-card-name {
     padding: 6px 8px; font-size: 12px;
@@ -2096,8 +2198,6 @@
     color: var(--color-danger-strong, #d70015);
 }
 .pgp-more { grid-column: 1 / -1; height: 1px; }
-.pgp-scope { width: auto; flex: 0 0 auto; }
-.pgp-count { align-self: center; white-space: nowrap; font-size: 13px; color: var(--color-interface-medium, #8b8ba7); }
 .pgp-empty { grid-column: 1 / -1; color: var(--color-interface-medium, #8b8ba7); }
 
 /* Rating: badge on thumbnails (over the photo, so fixed light-on-dark colors) */
@@ -2297,7 +2397,7 @@
 }
 .pgp-thumb img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--color-interface-soft, #d9d9e3); }
 .pgp-thumb:hover { border-color: var(--color-interface-medium, #8b8ba7); }
-.pgp-thumb.is-active { border-color: var(--color-interface-strongest, #0a0a0a); }
+.pgp-thumb.is-active { border-color: var(--color-primary, #ee7725); box-shadow: inset 0 0 0 1px var(--color-primary, #ee7725); }
 .pgp-thumb .pgp-res { top: 5px; left: 5px; right: auto; width: 8px; height: 8px; }
 /* A failed tile's Retry button takes the top right corner */
 .pgp-card-wrap.is-pending .pgp-res { display: none; }

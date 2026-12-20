@@ -4,6 +4,7 @@
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Info
       POST /api/dev_uplands/PhotoGalleryPro/Setup/Storage  { Container, Save }
       POST /api/dev_uplands/PhotoGalleryPro/Setup/Roles    { Browse: [], Upload: [] }
+      GET  /api/dev_uplands/PhotoGalleryPro/Setup/Library
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Cleanup
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Duplicates
       POST /api/dev_uplands/PhotoGalleryPro/Setup/NotDuplicates  { A, B, Undo }
@@ -22,6 +23,19 @@
     </ul>
 
     <div data-pgp-pane="setup" role="tabpanel">
+    <div class="panel panel-block">
+        <div class="panel-heading">
+            <h1 class="panel-title"><i class="ti ti-chart-bar"></i> Library status</h1>
+            <div class="panel-labels">
+                <button type="button" class="btn btn-xs btn-default" id="pgp-library-reload"><i class="ti ti-refresh"></i> Count again</button>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="pgp-lib-tiles" id="pgp-lib-tiles"><span class="text-muted"><i class="ti ti-loader-2 pgp-spin"></i> Counting…</span></div>
+            <ul class="pgp-setup-checks pgp-cleanup-list" id="pgp-lib-list"></ul>
+        </div>
+    </div>
+
     <div class="panel panel-block">
         <div class="panel-heading">
             <h1 class="panel-title"><i class="ti ti-clipboard-check"></i> Checklist</h1>
@@ -167,6 +181,12 @@
 .pgp-setup-tabs { margin-bottom: 16px; }
 .pgp-cleanup-list li > span { flex: 1 1 auto; }
 .pgp-cleanup-count { font-weight: 700; }
+/* Library status: four stat tiles, then detail rows */
+.pgp-lib-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.pgp-lib-tile { padding: 12px 14px; border: 1px solid rgba(128,128,128,.25); border-radius: 6px; }
+.pgp-lib-value { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pgp-lib-label { font-size: 13px; margin-top: 2px; }
+.pgp-lib-detail { font-size: 12px; opacity: .75; margin-top: 4px; }
 .pgp-cleanup-action { flex: 0 0 auto; align-self: center; white-space: nowrap; }
 .pgp-dup-pair { padding: 12px 0; border-bottom: 1px solid rgba(128,128,128,.15); }
 .pgp-dup-pair:last-child { border-bottom: 0; }
@@ -464,11 +484,73 @@
             state.browse = (r.Access.Browse || []).slice();
             state.upload = (r.Access.Upload || []).slice();
             renderChecks();
+            loadLibrary();
             renderStorage();
             renderRoles();
             if (!keepMessages) { el('pgp-setup-roles-result').textContent = ''; }
         }).catch(function (e) {
             el('pgp-setup-checks').innerHTML = check('bad', 'Could not load setup', esc(e.message));
+        });
+    }
+
+    /* ---------- Library status ---------- */
+
+    function sizeText(bytes) {
+        var units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+        var i = 0;
+        while (bytes >= 1024 && i < units.length - 1) { bytes /= 1024; i++; }
+        return (i ? bytes.toFixed(bytes < 10 ? 1 : 0) : bytes) + ' ' + units[i];
+    }
+    function dateText(value) {
+        return value ? new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+    }
+    function libTile(value, label, detail) {
+        return '<div class="pgp-lib-tile"><div class="pgp-lib-value">' + value + '</div>' +
+            '<div class="pgp-lib-label">' + label + '</div>' +
+            (detail ? '<div class="pgp-lib-detail">' + detail + '</div>' : '') + '</div>';
+    }
+
+    function renderLibrary(l) {
+        var pct = l.Total ? Math.round(l.ReadyForPages * 100 / l.Total) + '% of the library' : '';
+        var open = galleryUrl('');
+        el('pgp-lib-tiles').innerHTML =
+            libTile(l.Total.toLocaleString(), l.Total === 1 ? 'Photo' : 'Photos',
+                open ? '<a href="' + esc(open.replace(/[?]$/, '')) + '">Open gallery</a>' : '') +
+            libTile(l.ReadyForPages.toLocaleString(), 'Ready for pages', pct) +
+            libTile(l.AddedLast30Days.toLocaleString(), 'Added in the last 30 days', l.LastUpload ? 'Last upload ' + esc(dateText(l.LastUpload)) : '') +
+            libTile(esc(sizeText(l.OriginalBytes + l.ResizedBytes)), 'Storage used',
+                esc(sizeText(l.OriginalBytes)) + ' originals · ' + esc(sizeText(l.ResizedBytes)) + ' resized');
+
+        var rows = '';
+        rows += '<li><i class="ti ti-world"></i><span><span class="pgp-cleanup-count">' + l.ReadyForPages.toLocaleString() + '</span> ready for pages' +
+            '<span class="pgp-setup-detail">Shortcodes, Insert from Gallery and Photo attributes can use these. The rest are flagged, set to Public: No, still processing, or more than 3 years old (see <a href="#cleanup" data-pgp-goto="cleanup">Cleanup</a>).</span></span></li>';
+        if (l.NotPublic) {
+            rows += '<li><i class="ti ti-eye-off text-muted"></i><span><span class="pgp-cleanup-count">' + l.NotPublic.toLocaleString() + '</span> set to Public: No' +
+                '<span class="pgp-setup-detail">Kept for internal use; pages can\'t use them.</span></span></li>';
+        }
+        if (l.Waiting || l.Failed) {
+            rows += '<li><i class="ti ti-loader-2 text-muted"></i><span>' +
+                (l.Waiting ? '<span class="pgp-cleanup-count">' + l.Waiting.toLocaleString() + '</span> waiting to be processed' : '') +
+                (l.Waiting && l.Failed ? ' · ' : '') +
+                (l.Failed ? '<span class="pgp-cleanup-count text-danger">' + l.Failed.toLocaleString() + '</span> failed to process' : '') +
+                '<span class="pgp-setup-detail">' + (l.Failed ? 'Failed photos show a Retry button in the gallery. ' : '') + 'New uploads are processed in the background, usually within a minute or two.</span></span></li>';
+        }
+        if (l.Deleted) {
+            rows += cleanupRow('ti-trash text-muted', l.Deleted, l.Deleted === 1 ? 'deleted photo waiting for Rock\'s cleanup' : 'deleted photos waiting for Rock\'s cleanup',
+                'You can recover them in the gallery\'s Deleted view until Rock\'s cleanup job removes them, about a day after deletion.', 'view=deleted');
+        }
+        if (l.OldestTaken) {
+            var from = dateText(l.OldestTaken), to = dateText(l.NewestTaken);
+            rows += '<li class="text-muted"><i class="ti ti-calendar"></i><span>Photos taken ' + (from === to ? 'on ' + esc(from) : 'between ' + esc(from) + ' and ' + esc(to)) +
+                '<span class="pgp-setup-detail">From each photo\'s Date taken; photos without one aren\'t counted here.</span></span></li>';
+        }
+        el('pgp-lib-list').innerHTML = rows;
+    }
+
+    function loadLibrary() {
+        return request('GET', 'Library').then(renderLibrary).catch(function (e) {
+            el('pgp-lib-tiles').innerHTML = '';
+            el('pgp-lib-list').innerHTML = check('bad', 'Could not count', esc(e.message));
         });
     }
 
@@ -748,10 +830,23 @@
         e.preventDefault();
         showTab(a.getAttribute('data-pgp-tab'));
     });
+    /* Links in the text that open another tab */
+    root.addEventListener('click', function (e) {
+        var a = e.target.closest('[data-pgp-goto]');
+        if (!a) { return; }
+        e.preventDefault();
+        showTab(a.getAttribute('data-pgp-goto'));
+        window.scrollTo(0, 0);
+    });
     var startTab = window.location.hash.replace('#', '');
     showTab(startTab, true);
 
     el('pgp-setup-reload').addEventListener('click', function () { load(); });
+    el('pgp-library-reload').addEventListener('click', function () {
+        el('pgp-lib-tiles').innerHTML = '<span class="text-muted"><i class="ti ti-loader-2 pgp-spin"></i> Counting…</span>';
+        el('pgp-lib-list').innerHTML = '';
+        loadLibrary();
+    });
     load().then(function () {
         /* The counts' links need the gallery page from Info */
         if (!cleanupLoaded && window.location.hash === '#cleanup') { loadCleanup(); }

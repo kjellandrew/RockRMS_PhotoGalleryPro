@@ -110,6 +110,22 @@ Every HTML editor on the internal site (HTML Content blocks, content channel ite
 
 Not covered: editors inside iframe dialogs, and Obsidian (TinyMCE) editors.
 
+### Photo attribute
+
+The plugin adds the field type **Photo Gallery Pro Photo**. Add it to a content channel, page, workflow, group, block or anything else with attributes, like any other field type. The edit control shows **Choose from gallery**, which opens the same panel as Insert from Gallery (only usable photos are listed), then a thumbnail with **Change** and **Remove**. It stores the photo's Guid, not a copy of the file; photos come from the gallery only (upload there first).
+
+| Lava | Gives |
+|---|---|
+| `{{ Item \| Attribute:'HeroPhoto' }}` | The photo, the same markup as `{[ photo guid:'…' ]}` |
+| `{{ Item \| Attribute:'HeroPhoto','Url' }}` | URL of the largest web copy (3840 px) |
+| `{{ Item \| Attribute:'HeroPhoto','RawValue' }}` | The Guid, for `{[ photo guid:'…' layout:'wide' ]}` and other sizes |
+
+A photo that pages may not show (deleted, flagged, *Public: No*, older than 3 years) renders nothing and has no URL; the edit control says why.
+
+Both kinds of Rock screen show the picker. WebForms screens use the plugin's own control. Obsidian screens (Content Channel Detail, Event Item Detail, some Workflow Entry and Page Properties blocks) use an edit component that `picker.js` registers with Obsidian's field type registry. That registry isn't an official extension point, so check it after each Rock upgrade. `picker.js` must load before Obsidian blocks render, which is why the loader tag has no `defer`. On a page without `picker.js`, an Obsidian screen shows a plain text box where you can paste a photo's Guid; anything that isn't a gallery photo is cleared on save.
+
+To move from an Image attribute, add a Photo attribute beside it and update the template that reads it.
+
 ### Lava shortcodes
 
 Each picks from processed photos that aren't marked *Public: No*, aren't flagged and are under 3 years old (date taken, else upload date), at random on every render, and serves the mid-res copy with a `srcset`. Full parameter lists are in **Admin Tools → CMS → Lava Shortcodes**.
@@ -131,7 +147,7 @@ The gallery has its own `photogallery.css` and `photogallery.js` (classes start 
 
 ## Removing the plugin
 
-Rock has no uninstall for a plugin copied in by hand. Delete the DLL from `bin` and the `Plugins/dev_uplands/PhotoGalleryPro` folder, then remove in Rock what you no longer want: the gallery page under Intranet → Tools, the setup page under Installed Plugins, the download page, the picker's Header block, the four shortcodes, the Lava Application, the job, and the File Types (after deleting their photos).
+Rock has no uninstall for a plugin copied in by hand. Delete the DLL from `bin` and the `Plugins/dev_uplands/PhotoGalleryPro` folder, then remove in Rock what you no longer want: the gallery page under Intranet → Tools, the setup page under Installed Plugins, the download page, the picker's Header block, the four shortcodes, any Photo Gallery Pro Photo attributes (then the field type), the Lava Application, the job, and the File Types (after deleting their photos).
 
 ## Build
 

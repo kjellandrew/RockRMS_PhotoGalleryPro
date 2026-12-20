@@ -155,9 +155,6 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 {%- assign rowCount = results | Size -%}
 {%- assign firstRow = results | First -%}
 {%- assign totalCount = firstRow.TotalCount | AsInteger | Default:0 -%}
-{%- if page == 1 -%}
-<span id="pgp-count" class="pgp-count" hx-swap-oob="true">{{ totalCount | Format:'#,##0' }} {% if totalCount == 1 %}event{% else %}events{% endif %}</span>
-{%- endif -%}
 {%- if page == 1 and rowCount == 0 -%}
 {%- if q != '' -%}
 <p class="pgp-empty">No events match.</p>
@@ -359,12 +356,6 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 {%- if rowCount > pageSize and single == false -%}{%- assign hasMore = true -%}{%- endif -%}
 {%- assign firstRow = results | First -%}
 {%- assign totalCount = firstRow.TotalCount | AsInteger | Default:0 -%}
-{%- comment -%} Page 1 updates the toolbar count (#pgp-count in content.lava) out of band {%- endcomment -%}
-{%- capture countOob -%}
-{%- if page == 1 and view != 'picker' and single == false -%}
-<span id="pgp-count" class="pgp-count" hx-swap-oob="true">{{ totalCount | Format:'#,##0' }} {% if deleted %}deleted{% elsif totalCount == 1 %}photo{% else %}photos{% endif %}</span>
-{%- endif -%}
-{%- endcapture -%}
 {%- capture nextUrl -%}^/photo-gallery-pro/browse?page={{ page | Plus:1 }}&view={{ view }}&q={{ q | EscapeDataString }}&scope={{ scope }}&keyword={{ keyword | EscapeDataString }}&audience={{ audience | EscapeDataString }}&event={{ eventGuid | EscapeDataString }}&sort={{ sort | EscapeDataString }}&deleted={{ deletedFlag }}&rating={{ rating }}&ratingop={{ ratingOp }}&favorites={{ favoritesFlag }}{%- endcapture -%}
 {%- capture sentinel -%}{%- if hasMore -%}<div class="pgp-more" hx-get="{{ nextUrl }}" hx-trigger="intersect once" hx-swap="outerHTML"></div>{%- endif -%}{%- endcapture -%}
 
@@ -378,7 +369,6 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 {%- endcomment -%}
 
 {%- comment -%} Markup {%- endcomment -%}
-{{ countOob }}
 {%- if page == 1 and rowCount == 0 -%}
 {%- unless single -%}
 {%- if deleted and q == '' and rating == '' and eventGuid == '' and favorites == false -%}

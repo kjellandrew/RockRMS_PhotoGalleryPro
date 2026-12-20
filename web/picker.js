@@ -7,10 +7,20 @@
  * the visual editor and in Rock's code editor mode. With an image selected in the
  * visual editor, the panel replaces that image instead.
  *
+ * It also runs the "Photo Gallery Pro Photo" attribute's edit controls: Choose from gallery /
+ * Change opens the same panel in "choose" mode, which stores the photo's Guid instead of
+ * inserting HTML.
+ * - WebForms screens: PhotoPicker.cs renders the control; a click handler here drives it.
+ * - Obsidian screens: this file registers the field type with Obsidian's field type registry
+ *   (registerFieldType from @Obsidian/Utility/fieldTypes, not an official extension point).
+ *   Rock looks a field type up once, when the field is created, so the registration has to
+ *   happen before Obsidian blocks render: load this file without defer.
+ *
  * Load it on every internal page with an HTML Content block (site Header zone):
- *   <script src="/Plugins/dev_uplands/PhotoGalleryPro/picker.js?v=1" data-gallery-url="/photo-gallery" defer></script>
- * The plugin adds that tag for you (migration 15: an HTML Content block in the internal
- * site's Header zone, at site level).
+ *   <script src="/Plugins/dev_uplands/PhotoGalleryPro/picker.js?v=3" data-gallery-url="/photo-gallery"></script>
+ * The plugin adds that tag for you (migration 15, updated by 22 and 23: an HTML Content block
+ * in the internal site's Header zone, at site level). The Photo attribute's WebForms control
+ * also adds it (PhotoPicker.ScriptPath), for pages outside the internal site.
  * Bump ?v= after changing this file so browsers fetch the new copy.
  * data-gallery-url is optional; it adds an "Open gallery" link to the panel.
  *
@@ -148,6 +158,8 @@
             '.pgp-pk-alt .form-control { width: 100%; }',
             '.pgp-pk-actions { display: flex; gap: 8px; margin-left: auto; }',
             '.pgp-pk-hide { display: none !important; }',
+            /* Choose mode (Photo attribute): no size or alt text, the attribute stores the photo itself */
+            'dialog.pgp-pk.is-choose .pgp-pk-field { display: none !important; }',
             '.pgp-pk-group .note-btn i { font-size: 15px; }'
         ].join('\n');
         var style = document.createElement('style');
@@ -158,7 +170,10 @@
 
     /* ---------- panel ---------- */
 
-    function panelMarkup(replacing) {
+    /* mode: insert, replace (an image is selected in the editor) or choose (Photo attribute) */
+    function panelMarkup(mode) {
+        var title = { insert: 'Insert photo', replace: 'Replace photo', choose: 'Choose photo' }[mode];
+        var action = { insert: 'Insert', replace: 'Replace', choose: 'Choose' }[mode];
         var presets = PRESETS.map(function (p, i) {
             return '<option value="' + i + '">' + escapeHtml(p.label) + '</option>';
         }).join('') + '<option value="custom">Custom</option>';
@@ -168,7 +183,7 @@
 
         return '' +
             '<div class="pgp-pk-head">' +
-                '<h4 class="pgp-pk-title">' + (replacing ? 'Replace photo' : 'Insert photo') + '</h4>' +
+                '<h4 class="pgp-pk-title">' + title + '</h4>' +
                 '<div class="pgp-pk-search">' +
                     '<input type="search" class="form-control input-sm" data-pk="q" placeholder="Search keywords & audience" aria-label="Search photos">' +
                     '<button type="button" class="pgp-pk-clear is-hidden" data-pk="clear" aria-label="Clear search">&times;</button>' +
@@ -203,7 +218,7 @@
                 '<div class="pgp-pk-field pgp-pk-alt"><label>Alt text</label><input type="text" class="form-control input-sm" data-pk="alt" placeholder="Describe the photo for screen readers"></div>' +
                 '<div class="pgp-pk-actions">' +
                     '<button type="button" class="btn btn-default btn-sm" data-pk="cancel">Cancel</button>' +
-                    '<button type="button" class="btn btn-primary btn-sm" data-pk="insert" disabled>' + (replacing ? 'Replace' : 'Insert') + '</button>' +
+                    '<button type="button" class="btn btn-primary btn-sm" data-pk="insert" disabled>' + action + '</button>' +
                 '</div>' +
             '</div>';
     }
@@ -212,9 +227,10 @@
         injectStyles();
 
         var dialog = document.createElement('dialog');
-        dialog.className = 'pgp-pk';
-        dialog.setAttribute('aria-label', target.image ? 'Replace photo' : 'Insert photo');
-        dialog.innerHTML = panelMarkup(!!target.image);
+        var mode = target.choose ? 'choose' : (target.image ? 'replace' : 'insert');
+        dialog.className = 'pgp-pk' + (mode === 'choose' ? ' is-choose' : '');
+        dialog.setAttribute('aria-label', { insert: 'Insert photo', replace: 'Replace photo', choose: 'Choose photo' }[mode]);
+        dialog.innerHTML = panelMarkup(mode);
 
         /* Inside the editor's modal (if any) so Bootstrap's focus trap leaves our inputs alone */
         (target.editor.closest('.modal') || document.body).appendChild(dialog);
@@ -280,7 +296,8 @@
                 name: button.dataset.name || '',
                 desc: button.dataset.desc || '',
                 width: button.dataset.width || '',
-                height: button.dataset.height || ''
+                height: button.dataset.height || '',
+                thumb: button.querySelector('img').src
             };
             el('alt').value = selected.desc;
             var preview = el('preview');
@@ -377,6 +394,11 @@
         /* Insert */
         function insert() {
             if (!selected) { return; }
+            if (target.choose) {
+                close();
+                target.choose(selected);
+                return;
+            }
             readSizeControls();
             saveSize(size);
             var alt = el('alt').value.trim();
@@ -566,6 +588,52 @@
         toolbar.appendChild(group);
     }
 
+    /* ---------- Photo attribute (PhotoPicker.cs) ---------- */
+
+    function fieldPart(field, name) { return field.querySelector('[data-pgp-pf-part="' + name + '"]'); }
+
+    function setField(field, item) {
+        var input = field.querySelector('input[type="hidden"]');
+        var thumb = fieldPart(field, 'thumb');
+        var name = fieldPart(field, 'name');
+        var problem = fieldPart(field, 'problem');
+        var choose = field.querySelector('[data-pgp-pf-act="choose"]');
+        var remove = field.querySelector('[data-pgp-pf-act="remove"]');
+
+        input.value = item ? item.guid : '';
+        thumb.style.display = item ? 'block' : 'none';
+        if (item) { thumb.src = item.thumb; } else { thumb.removeAttribute('src'); }
+        name.textContent = item ? (item.desc || item.name) : '';
+        name.style.display = item ? '' : 'none';
+        problem.style.display = 'none'; /* the picker lists only photos that pages may show */
+        choose.querySelector('span').textContent = item ? choose.dataset.pgpPfSetText : choose.dataset.pgpPfEmptyText;
+        remove.style.display = item ? '' : 'none';
+
+        /* Let WebForms validators and change handlers know */
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        if (window.ValidatorValidate && input.Validators) {
+            Array.prototype.forEach.call(input.Validators, function (v) { window.ValidatorValidate(v); });
+        }
+    }
+
+    function bindFields() {
+        document.addEventListener('click', function (e) {
+            var button = e.target.closest && e.target.closest('[data-pgp-pf-act]');
+            var field = button && button.closest('[data-pgp-pf]');
+            if (!field) { return; }
+            e.preventDefault();
+            if (button.dataset.pgpPfAct === 'remove') {
+                setField(field, null);
+                return;
+            }
+            openPanel({
+                editor: field,
+                image: null,
+                choose: function (item) { setField(field, item); }
+            });
+        });
+    }
+
     function scan(root) {
         if (root.nodeType !== 1) { return; }
         if (root.classList.contains('note-editor')) { decorate(root); }
@@ -573,6 +641,7 @@
     }
 
     function start() {
+        bindFields();
         scan(document.body);
         /* Editors appear later too (UpdatePanel postbacks, modals) */
         new MutationObserver(function (mutations) {
@@ -582,7 +651,119 @@
         }).observe(document.body, { childList: true, subtree: true });
     }
 
-    window.pgpPicker = { version: 1 };
+    /* ---------- Photo attribute on Obsidian screens ---------- */
+
+    var PHOTO_FIELD_TYPE_GUID = '3321fd16-de9a-4089-a6fc-e70088154c10';
+
+    /* The edit value is JSON from PhotoFieldType.GetPublicEditValue; older or pasted values may be a bare Guid */
+    function parsePhotoValue(value) {
+        if (!value) { return { value: '', text: '', thumbUrl: '', problem: '' }; }
+        if (value.charAt(0) === '{') {
+            try {
+                var parsed = JSON.parse(value);
+                return { value: parsed.value || '', text: parsed.text || '', thumbUrl: parsed.thumbUrl || '', problem: parsed.problem || '' };
+            } catch (e) { /* fall through */ }
+        }
+        return { value: value, text: '', thumbUrl: '', problem: '' };
+    }
+
+    function registerObsidianField() {
+        var obsidian = window.Obsidian;
+        if (!obsidian || typeof obsidian.onReady !== 'function' || !window.System) { return; }
+
+        obsidian.onReady(function () {
+            Promise.all([
+                System.import('vue'),
+                System.import('@Obsidian/Utility/fieldTypes'),
+                System.import('@Obsidian/FieldTypes/fieldType'),
+                System.import('@Obsidian/Controls/rockFormField.obs')
+            ]).then(function (modules) {
+                var vue = modules[0];
+                var fieldTypes = modules[1];
+                var FieldTypeBase = modules[2].FieldTypeBase;
+                var RockFormField = modules[3].default;
+
+                var EditComponent = vue.defineComponent({
+                    name: 'PhotoGalleryProPhoto.Edit',
+                    components: { RockFormField: RockFormField },
+                    props: {
+                        modelValue: { type: String, required: true },
+                        configurationValues: { type: Object, default: function () { return {}; } },
+                        dataEntryMode: { type: String }
+                    },
+                    emits: ['update:modelValue'],
+                    setup: function (props, ctx) {
+                        var root = vue.ref(null);
+                        var photo = vue.computed(function () { return parsePhotoValue(props.modelValue); });
+                        function choose() {
+                            openPanel({
+                                editor: root.value,
+                                image: null,
+                                choose: function (item) {
+                                    ctx.emit('update:modelValue', JSON.stringify({
+                                        value: item.guid, text: item.desc || item.name, thumbUrl: item.thumb, problem: ''
+                                    }));
+                                }
+                            });
+                        }
+                        function remove() { ctx.emit('update:modelValue', ''); }
+                        return { root: root, photo: photo, choose: choose, remove: remove };
+                    },
+                    /* label, help and rules fall through to RockFormField; its value is the Guid so "required" works */
+                    template: '' +
+                        '<RockFormField :modelValue="photo.value" name="pgp-photo" formGroupClasses="pgp-photo-field">' +
+                            '<template #default="{ uniqueId }">' +
+                                '<div :id="uniqueId" ref="root" class="pgp-pf">' +
+                                    '<img v-if="photo.thumbUrl" :src="photo.thumbUrl" alt="" style="display: block; max-width: 160px; max-height: 120px; margin-bottom: 6px; border-radius: 4px;">' +
+                                    '<div v-if="photo.text">{{ photo.text }}</div>' +
+                                    '<div v-if="photo.problem" class="text-warning small">Pages won\'t show this photo: {{ photo.problem }}.</div>' +
+                                    '<div style="margin-top: 4px;">' +
+                                        '<button type="button" class="btn btn-default btn-xs" @click="choose"><i class="ti ti-photo"></i> {{ photo.value ? "Change" : "Choose from gallery" }}</button> ' +
+                                        '<button v-if="photo.value" type="button" class="btn btn-link btn-xs" @click="remove">Remove</button>' +
+                                    '</div>' +
+                                '</div>' +
+                            '</template>' +
+                        '</RockFormField>'
+                });
+
+                /* No settings: the attribute editor shows nothing under Field Type */
+                var ConfigurationComponent = vue.defineComponent({
+                    name: 'PhotoGalleryProPhoto.Configuration',
+                    props: { modelValue: Object, configurationProperties: Object },
+                    template: '<div></div>'
+                });
+
+                class PhotoFieldType extends FieldTypeBase {
+                    getTextValue(value) {
+                        var photo = parsePhotoValue(value);
+                        return value && value.charAt(0) === '{' ? photo.text : (value || '');
+                    }
+                    /* View mode: thumbnail and name; grids (condensed): the name only */
+                    getHtmlValue(value) {
+                        var photo = parsePhotoValue(value);
+                        if (!photo.value) { return ''; }
+                        return (photo.thumbUrl ? '<img src="' + escapeHtml(photo.thumbUrl) + '" alt="" style="display: block; max-width: 160px; max-height: 120px; margin-bottom: 4px; border-radius: 4px;">' : '') +
+                            '<div>' + escapeHtml(this.getTextValue(value)) + '</div>' +
+                            (photo.problem ? '<div class="text-warning small">Pages won\'t show this photo: ' + escapeHtml(photo.problem) + '.</div>' : '');
+                    }
+                    getCondensedHtmlValue(value) { return escapeHtml(this.getTextValue(value)); }
+                    getEditComponent() { return EditComponent; }
+                    getConfigurationComponent() { return ConfigurationComponent; }
+                    isFilterable() { return false; }
+                }
+
+                try {
+                    fieldTypes.registerFieldType(PHOTO_FIELD_TYPE_GUID, new PhotoFieldType());
+                } catch (e) { /* already registered by another copy of this file */ }
+                window.pgpPicker.obsidian = true;
+            }).catch(function (error) {
+                console.warn('Photo Gallery Pro: the Photo attribute is not available on Obsidian screens.', error);
+            });
+        });
+    }
+
+    window.pgpPicker = { version: 3, obsidian: false };
+    registerObsidianField();
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', start);
