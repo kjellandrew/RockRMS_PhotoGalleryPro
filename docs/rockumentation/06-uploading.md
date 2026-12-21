@@ -1,0 +1,31 @@
+Uploading photos
+You need **Upload and edit** access for this.
+
+### Add photos
+
+1. Open [Photo Gallery Pro](https://rock.vrl.church/photo-gallery).
+2. Click **Upload** and pick one or more photos, or drag photos from your computer onto the gallery.
+3. Each file shows its progress. When they're all up, the gallery refreshes and the first new photo opens in the details panel.
+
+New photos show **Processing…** for a short while, usually under a minute, while the gallery makes its smaller copies. Then the thumbnail appears.
+
+### What you can upload
+
+- JPEG, PNG, GIF, TIFF, BMP and WebP files, up to 100 MB each.
+- **iPhone HEIC photos and camera RAW files aren't accepted.** Export them as JPEG first (on a Mac, open the photo in Photos or Preview and choose *Export*).
+- Upload the largest version you have. The gallery makes the smaller sizes itself.
+
+### Details filled in for you
+
+If the photo file already has a description, star rating, keywords or date taken (for example from Lightroom), the gallery copies them in. It only fills empty fields: nothing you've typed is replaced. Check them in the details panel afterwards and add what's missing.
+
+### Photos that are already in the gallery
+
+Before uploading, the gallery checks for photos with the same file name. If it finds one, it shows both side by side:
+
+- **Same name and same file size**: almost certainly the same photo. Choose **Skip file**.
+- **Same name, different size**: it may be a different photo, or an edited copy. Choose **Upload anyway** if you want both.
+
+### If processing fails
+
+A photo that can't be processed shows the reason on its tile, with **Retry** and **Delete**. The original file is kept either way.

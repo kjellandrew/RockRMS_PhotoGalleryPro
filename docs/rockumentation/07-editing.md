@@ -1,0 +1,37 @@
+Editing photos
+You need **Upload and edit** access for this.
+
+### One photo
+
+Open the photo's details, change what you need, and click **Save** (the button at the top of the panel).
+
+![Editing a photo's details]({{img:editor-panel}})
+
+- **Rating**: click a star. Ratings save straight away, without Save. Click **⊘** to clear the rating.
+- **Description**: a sentence about what's in the photo. It's also used as the photo's alt text on web pages, so describe what a person who can't see it would need to know.
+- **Date taken**: fill this in if it's missing, so the gallery knows how old the photo is.
+- **Events**: the calendar event the photo was taken at. Start typing the event's name and pick it from the list.
+- **Keywords**: words people will search for. Pick from the list, or type a new keyword and press Enter. Keywords are always lowercase.
+- **Audience**: who the photo is for, like *Students* or *Adults*.
+- **Public**: choose *No* to keep a photo in the gallery but off the website (for example a photo for internal slides only).
+
+At the bottom of the panel:
+
+- **Reprocess**: makes the photo's smaller copies again and fills empty fields from the file. Only needed if something looks wrong.
+- **Delete**: see [Deleting and recovering photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/deleting-and-recovering-photos).
+
+### Many photos at once
+
+1. Point at a photo and click the **circle** in its corner to select it. Hold **Shift** and click another photo to select everything in between, or click **Select all**.
+2. The panel on the right shows how many photos are selected.
+3. Choose **Add** or **Remove**, then pick the events, keywords or audience to add to (or remove from) every selected photo. Anything you leave empty stays as it is.
+4. Set **Public** to *Yes* or *No*, or leave it at *No change*.
+5. Click **Apply to … photos**.
+
+![Editing three selected photos at once]({{img:bulk-edit}})
+
+Press **Esc** or click the **×** to clear the selection.
+
+### Clearing a flag
+
+A flagged photo shows the reason in its details panel. If the photo is fine, click **Clear flag**. If it shouldn't be used, delete it. To find flagged photos, see [Setup and cleanup](https://rock.vrl.church/rockumentation/photo-gallery-pro/setup-and-cleanup), or ask an administrator.

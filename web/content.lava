@@ -130,7 +130,7 @@
     </div>
 
     {%- comment -%} Image URL builder (Bootstrap modal; moved to <body> by the script) {%- endcomment -%}
-    <div class="modal fade pgp-url-modal" id="pgp-url-modal" tabindex="-1" role="dialog" aria-labelledby="pgp-url-title">
+    <div class="modal fade rock-modal pgp-url-modal" id="pgp-url-modal" tabindex="-1" role="dialog" aria-labelledby="pgp-url-title">
         <div class="modal-dialog modal-lg" role="document">
             <div class="modal-content">
                 <div class="modal-header">
@@ -582,7 +582,8 @@
                 resolve({ action: action, all: all });
             }
             var dialog = bootbox.dialog({
-                title: match ? 'Already in the gallery' : 'Same name twice',
+                className: 'rock-modal pgp-modal', /* Rock's dialog look: a title bar in the theme color (core.css makes .modal-title near-white) */
+title: match ? 'Already in the gallery' : 'Same name twice',
                 message: html,
                 onEscape: function () { finish('skip'); },
                 buttons: {
@@ -1173,7 +1174,8 @@
             return;
         }
         bootbox.dialog({
-            message: html,
+            className: 'rock-modal pgp-modal', /* Rock's dialog look: a title bar in the theme color (core.css makes .modal-title near-white) */
+message: html,
             buttons: {
                 cancel: { label: 'Cancel', className: 'btn-default' },
                 del: { label: '<i class="ti ti-trash"></i> Delete ' + what, className: 'btn-danger', callback: run }
@@ -1208,7 +1210,8 @@
             return;
         }
         bootbox.dialog({
-            message: message,
+            className: 'rock-modal pgp-modal', /* Rock's dialog look: a title bar in the theme color (core.css makes .modal-title near-white) */
+message: message,
             buttons: {
                 undo: { label: '<i class="ti ti-arrow-back-up"></i> Undo', className: 'btn-default', callback: function () { undoBatchDelete(guids); } },
                 ok: { label: 'OK', className: 'btn-primary' }
@@ -1311,7 +1314,8 @@
             '<div class="pgp-flag-error text-danger"></div>' +
             '</div>';
         var dialog = bootbox.dialog({
-            title: 'Flag ' + escapeHtml(name || 'this photo'),
+            className: 'rock-modal pgp-modal', /* Rock's dialog look: a title bar in the theme color (core.css makes .modal-title near-white) */
+title: 'Flag ' + escapeHtml(name || 'this photo'),
             message: html,
             buttons: {
                 cancel: { label: 'Cancel', className: 'btn-default' },
@@ -1571,7 +1575,8 @@
             return;
         }
         bootbox.dialog({
-            message: message,
+            className: 'rock-modal pgp-modal', /* Rock's dialog look: a title bar in the theme color (core.css makes .modal-title near-white) */
+message: message,
             buttons: {
                 undo: {
                     label: '<i class="ti ti-arrow-back-up"></i> Undo',
@@ -1596,7 +1601,8 @@
         var link = button.dataset.link;
         if (!template || !window.bootbox) { window.open(link, '_blank', 'noopener'); return; }
         var dialog = bootbox.dialog({
-            title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
+            className: 'rock-modal pgp-modal', /* Rock's dialog look: a title bar in the theme color (core.css makes .modal-title near-white) */
+title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
             message: '<div class="pgp-dl-modal">' + template.innerHTML + '</div>',
             onEscape: true,
             backdrop: true,

@@ -1,0 +1,40 @@
+Photo Gallery Pro
+## Overview
+
+Photo Gallery Pro is our library of photos for the website, social media and print. Everyone on staff can look through it, and some people can also download or add photos.
+
+**Open it here: [Photo Gallery Pro](https://rock.vrl.church/photo-gallery)** (it's also under **Intranet** in Rock's menu).
+
+![The gallery in grid view, with the toolbar across the top]({{img:gallery-grid}})
+
+### What you can do
+
+What you see depends on your access:
+
+| Access | What you can do |
+|---|---|
+| **Browse** | Search, look at photos and their details, mark favorites, flag a photo that shouldn't be used |
+| **Download** | Everything above, plus download a photo in the size you need |
+| **Upload and edit** | Everything above, plus add photos, edit their details, rate, delete and recover them, and copy a photo's link for a web page |
+
+If you need more access, ask your Rock administrator.
+
+### In this book
+
+For everyone:
+
+- [Finding photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/finding-photos): search, filters and the different views
+- [Photo details](https://rock.vrl.church/rockumentation/photo-gallery-pro/photo-details): what the details panel tells you
+- [Downloading a photo](https://rock.vrl.church/rockumentation/photo-gallery-pro/downloading-a-photo): picking the right size
+- [Flagging a photo](https://rock.vrl.church/rockumentation/photo-gallery-pro/flagging-a-photo): when a photo shouldn't be used any more
+
+For people who upload and edit:
+
+- [Uploading photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/uploading-photos)
+- [Editing photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/editing-photos): one at a time or many at once
+- [Deleting and recovering photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/deleting-and-recovering-photos)
+- [Using photos on web pages](https://rock.vrl.church/rockumentation/photo-gallery-pro/using-photos-on-web-pages)
+
+For Rock administrators:
+
+- [Setup and cleanup](https://rock.vrl.church/rockumentation/photo-gallery-pro/setup-and-cleanup)
