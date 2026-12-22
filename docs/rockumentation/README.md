@@ -26,3 +26,6 @@ Production images (2026-12-22), BinaryFile Guids:
   setup-permissions          92f4345e-2928-42d8-aaae-b17bf16b7db8
   shortcode-bento            1e858b53-9278-4140-a87c-ffaa20a4f2f1   (from new.vrl.church/ministries/adults)
   (share_guest.apng a3841a03-09f0-4d36-9f49-a66ca206d48e is an unused duplicate upload.)
+
+PDF: docs/Photo-Gallery-Pro-Guide.pdf, built by docs/build-pdf.py, uploaded 2026-12-22 as BinaryFile 1405ac00-abcc-4d40-b71d-394de8eefbd9 and linked on the Overview.
+After changing the docs: rebuild, upload the new PDF in the Overview editor, and update the link (and its version) there and in 01-overview.md.

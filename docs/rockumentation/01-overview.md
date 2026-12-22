@@ -5,6 +5,8 @@ Photo Gallery Pro is our library of photos for the website, social media and pri
 
 **Open it here: [Photo Gallery Pro](https://rock.vrl.church/photo-gallery)** (it's also under **Intranet** in Rock's menu).
 
+Want it on paper? [Download this guide as a PDF](https://rock.vrl.church/GetFile.ashx?Guid=1405ac00-abcc-4d40-b71d-394de8eefbd9) (version 1.0.0).
+
 ![The gallery in grid view, with the toolbar across the top]({{img:gallery-grid}})
 
 ### What you can do
