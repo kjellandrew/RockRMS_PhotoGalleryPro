@@ -1,6 +1,6 @@
 Source for the Rockumentation book "Photo Gallery Pro" (production: /rockumentation/photo-gallery-pro).
 One file per article, in book order. The first line of each file is the article title; the rest is the article's Markdown.
-{{img:name}} stands for a screenshot in ../images/name.(jpg|png); share-guest.png is an animated PNG (APNG). Upload images with the article editor's upload button. Production's Rockumentation inserts a working
+{{img:name}} stands for a screenshot in ../images/name.(jpg|png); share-guest.png is an animated PNG (APNG). Shortcode text is written in backticks here; on publish each backtick span holding {[ becomes <code> with { and } as &#123; &#125;, so Rock doesn't run it. Upload images with the article editor's upload button. Production's Rockumentation inserts a working
 ![name](/GetFile.ashx?Guid={guid}); keep that link format. (Dev's older version inserts ~/GetFile.ashx?Id={guid},
 which returns 400, and stores the upload as temporary, so Rock Cleanup would delete it after about a day.)
 Screenshots come from dev. Links are full https://rock.vrl.church/ addresses: Rockumentation rewrites links that start with / into links to articles in the book.
@@ -24,4 +24,5 @@ Production images (2026-12-22), BinaryFile Guids:
   setup-photographers-share  a61cb678-aeaf-4d24-ae8d-624711b8f0fb
   setup-cleanup              ce5377da-4162-40d4-81af-8e55e0cb76c2
   setup-permissions          92f4345e-2928-42d8-aaae-b17bf16b7db8
+  shortcode-bento            1e858b53-9278-4140-a87c-ffaa20a4f2f1   (from new.vrl.church/ministries/adults)
   (share_guest.apng a3841a03-09f0-4d36-9f49-a66ca206d48e is an unused duplicate upload.)

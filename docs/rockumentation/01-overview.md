@@ -35,6 +35,7 @@ For people who upload and edit:
 - [Sharing an event's photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/sharing-an-events-photos): a password-protected page for guests
 - [Deleting and recovering photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/deleting-and-recovering-photos)
 - [Using photos on web pages](https://rock.vrl.church/rockumentation/photo-gallery-pro/using-photos-on-web-pages)
+- [Shortcodes for web pages](https://rock.vrl.church/rockumentation/photo-gallery-pro/shortcodes-for-web-pages): photos, grids, banners, galleries, the upload page and shared photos
 
 For Rock administrators:
 

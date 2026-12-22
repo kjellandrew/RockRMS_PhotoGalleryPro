@@ -23,7 +23,7 @@ Some pages, content channels and forms have a photo field that uses the gallery.
 
 In a photo's details panel:
 
-- **GUID** and **Copy**: the photo's ID, for templates and shortcodes that ask for it.
+- **GUID** and **Copy**: the photo's ID, for templates and shortcodes that ask for it (see [Shortcodes for web pages](https://rock.vrl.church/rockumentation/photo-gallery-pro/shortcodes-for-web-pages)).
 - **Image URL** and **Build URL**: **Build URL** opens a small builder where you choose the width, height, fit or crop and format, then click **Copy** to copy the address for a page.
 
 The filmstrip also has **Build URL** above the large photo.
