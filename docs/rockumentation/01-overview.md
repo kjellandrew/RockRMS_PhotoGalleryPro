@@ -40,3 +40,5 @@ For people who upload and edit:
 For Rock administrators:
 
 - [Setup and cleanup](https://rock.vrl.church/rockumentation/photo-gallery-pro/setup-and-cleanup)
+
+What's new: [Version history](https://rock.vrl.church/rockumentation/photo-gallery-pro/version-history)
