@@ -30,7 +30,7 @@ WHERE EntityTypeId = @BinaryFileEntityTypeId
   AND EntityTypeQualifierColumn = 'BinaryFileTypeId'
   AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10))
   AND [Key] IN ('PgpThumbnail', 'PgpMidRes', 'PgpStatus', 'PgpStatusDetail', 'PgpDateTaken',
-                'PgpFlagReason', 'PgpFlagNote', 'PgpFlaggedBy', 'PgpFlaggedDateTime');
+                'PgpFlagReason', 'PgpFlagNote', 'PgpFlaggedBy', 'PgpFlaggedDateTime', 'PgpPhotographer');
 
 SELECT TOP 1 bf.Id, bf.IsTemporary, bf.ModifiedDateTime,
        ISNULL(LOWER(CAST(th.Guid AS varchar(36))), '') AS ThumbGuid,
@@ -47,6 +47,9 @@ SELECT TOP 1 bf.Id, bf.IsTemporary, bf.ModifiedDateTime,
        LTRIM(RTRIM(ISNULL(fr.Value, ''))) AS FlagReason,
        ISNULL(fn.Value, '') AS FlagNote,
        ISNULL(ISNULL(NULLIF(fp.NickName, ''), fp.FirstName) + ' ' + fp.LastName, '') AS FlaggedByName,
+       ISNULL(ISNULL(NULLIF(up.NickName, ''), up.FirstName) + ' ' + up.LastName, '') AS UploadedByName,
+       LOWER(LTRIM(RTRIM(ISNULL(ph.Value, '')))) AS PhotographerAlias,
+       ISNULL(ISNULL(NULLIF(php.NickName, ''), php.FirstName) + ' ' + php.LastName, '') AS PhotographerName,
        ISNULL(fd.Value, '') AS FlaggedDateTime,
        -- Shelf life: taken (else uploaded) more than 3 years ago, so shortcodes and the picker skip it
        CASE WHEN COALESCE(TRY_CAST(NULLIF(dt.Value, '') AS datetime2), bf.CreatedDateTime) < DATEADD(year, -3, GETDATE()) THEN 1 ELSE 0 END AS IsOld,
@@ -65,6 +68,13 @@ LEFT JOIN AttributeValue fn ON fn.AttributeId = (SELECT Id FROM @Attr WHERE [Key
 LEFT JOIN AttributeValue fb ON fb.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpFlaggedBy') AND fb.EntityId = bf.Id
 LEFT JOIN PersonAlias fpa ON fpa.Guid = TRY_CAST(NULLIF(fb.Value, '') AS uniqueidentifier)
 LEFT JOIN Person fp ON fp.Id = fpa.PersonId
+-- Uploader: Rock sets CreatedByPersonAliasId when FileUploader.ashx saves the file
+LEFT JOIN PersonAlias upa ON upa.Id = bf.CreatedByPersonAliasId
+LEFT JOIN Person up ON up.Id = upa.PersonId
+-- Photographer: a PersonAlias Guid (Person attribute)
+LEFT JOIN AttributeValue ph ON ph.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpPhotographer') AND ph.EntityId = bf.Id
+LEFT JOIN PersonAlias pha ON pha.Guid = TRY_CAST(NULLIF(ph.Value, '') AS uniqueidentifier)
+LEFT JOIN Person php ON php.Id = pha.PersonId
 LEFT JOIN AttributeValue fd ON fd.AttributeId = (SELECT Id FROM @Attr WHERE [Key] = 'PgpFlaggedDateTime') AND fd.EntityId = bf.Id
 WHERE bf.Guid = @FileGuid
   AND bf.BinaryFileTypeId = @filetypeid;
@@ -129,6 +139,32 @@ FROM DefinedValue
 WHERE DefinedTypeId = @dt AND IsActive = 1
 ORDER BY Value;
 {%- endsql -%}
+{%- comment -%}
+    Photographers: active members of the group chosen on the setup page (Rock system setting
+    dev_uplands.PhotoGalleryPro.PhotographersGroup), by primary alias. No group: the field is hidden.
+{%- endcomment -%}
+{%- sql return:'photographerOptions' -%}
+DECLARE @GroupGuid uniqueidentifier = TRY_CAST((SELECT TOP 1 DefaultValue FROM Attribute
+    WHERE EntityTypeId IS NULL AND EntityTypeQualifierColumn = 'SystemSetting'
+      AND [Key] = 'dev_uplands.PhotoGalleryPro.PhotographersGroup') AS uniqueidentifier);
+SELECT 0 AS IsMember, '' AS Guid, '' AS Name, 0 AS SortLast, '' AS SortFirst
+WHERE EXISTS (SELECT 1 FROM [Group] WHERE Guid = @GroupGuid AND IsActive = 1 AND IsArchived = 0)
+UNION ALL
+SELECT DISTINCT 1, LOWER(CAST(pa.Guid AS varchar(36))),
+       ISNULL(NULLIF(p.NickName, ''), p.FirstName) + ' ' + p.LastName, 1, p.LastName + ' ' + ISNULL(NULLIF(p.NickName, ''), p.FirstName)
+FROM [Group] g
+INNER JOIN GroupMember gm ON gm.GroupId = g.Id AND gm.GroupMemberStatus = 1 AND gm.IsArchived = 0
+INNER JOIN Person p ON p.Id = gm.PersonId AND p.IsDeceased = 0
+INNER JOIN PersonAlias pa ON pa.Id = p.PrimaryAliasId
+WHERE g.Guid = @GroupGuid AND g.IsActive = 1 AND g.IsArchived = 0
+ORDER BY SortLast, SortFirst;
+{%- endsql -%}
+{%- assign photographerGroupSet = false -%}
+{%- assign photographerListed = false -%}
+{%- for ph in photographerOptions -%}
+    {%- if ph.IsMember == 0 -%}{%- assign photographerGroupSet = true -%}{%- endif -%}
+    {%- if ph.Guid != '' and ph.Guid == row.PhotographerAlias -%}{%- assign photographerListed = true -%}{%- endif -%}
+{%- endfor -%}
 {%- sql dt:'{{ audienceTypeId }}' return:'audienceOptions' -%}
 SELECT LOWER(CAST(Guid AS varchar(36))) AS Guid, Value
 FROM DefinedValue
@@ -139,7 +175,8 @@ ORDER BY [Order], Value;
 {%- comment -%}
     Event links: RelatedEntity rows (source = this photo, target = an Event Item Occurrence,
     purpose key PHOTO-GALLERY-PRO-EVENT). Options: occurrences of active event items, most
-    recent first, plus any already linked.
+    recent first, plus any already linked. IsCover: this photo is the occurrence's cover in
+    the Events view (purpose key PHOTO-GALLERY-PRO-EVENT-KEY, set through batch action=eventcover).
 {%- endcomment -%}
 {%- sql now:'{{ rockNow }}' fileid:'{{ fileId }}' return:'eventOptions' -%}
 DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
@@ -157,7 +194,13 @@ SELECT TOP 750 LOWER(CAST(o.Guid AS varchar(36))) AS Guid,
        + ISNULL(' · ' + NULLIF(LTRIM(o.Location), ''), '')
        + ISNULL(' · ' + FORMAT(s.EffectiveStartDate, 'MMM d, yyyy')
                + CASE WHEN s.EffectiveEndDate > s.EffectiveStartDate THEN ' – ' + FORMAT(s.EffectiveEndDate, 'MMM d, yyyy') ELSE '' END, '') AS Label,
-       CASE WHEN l.Id IS NULL THEN 0 ELSE 1 END AS IsLinked
+       CASE WHEN l.Id IS NULL THEN 0 ELSE 1 END AS IsLinked,
+       CASE WHEN l.Id IS NOT NULL AND EXISTS (
+           SELECT 1 FROM RelatedEntity k
+           WHERE k.SourceEntityTypeId = @BinaryFileEntityTypeId AND k.SourceEntityId = @fileid
+             AND k.TargetEntityTypeId = @OccurrenceEntityTypeId AND k.TargetEntityId = o.Id
+             AND k.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT-KEY') THEN 1 ELSE 0 END AS IsCover,
+       ei.Name AS EventName
 FROM EventItemOccurrence o
 INNER JOIN EventItem ei ON ei.Id = o.EventItemId
 LEFT JOIN Campus c ON c.Id = o.CampusId
@@ -266,7 +309,7 @@ ORDER BY CASE WHEN l.Id IS NOT NULL THEN 0
         <summary>View details</summary>
         <dl class="pgp-meta">
             <dt>Original</dt><dd>{{ binaryfile.Width }} × {{ binaryfile.Height }} · {{ sizeMb }} MB</dd>
-            <dt>Uploaded</dt><dd>{{ binaryfile.CreatedDateTime | Date:'MMM d, yyyy' }}</dd>
+            <dt>Uploaded</dt><dd>{{ binaryfile.CreatedDateTime | Date:'MMM d, yyyy' }}{% if row.UploadedByName != '' %} by {{ row.UploadedByName | Escape }}{% endif %}</dd>
             {%- comment -%} A date typed in the form has no time (midnight): show the day only {%- endcomment -%}
             {%- if row.DateTaken != '' -%}
                 {%- assign takenTime = row.DateTaken | Date:'HH:mm:ss' -%}
@@ -363,6 +406,29 @@ ORDER BY i.InteractionDateTime DESC;
             </span>
         </div>
 
+        {%- comment -%}
+            Photographer: members of the Photographers group. Someone who has left the group stays
+            selected on their photos (listed as not in the group). update.lava saves it only when it changed.
+        {%- endcomment -%}
+        {%- if photographerGroupSet or row.PhotographerAlias != '' -%}
+        <div class="form-group pgp-photographer-field">
+            <label class="control-label" for="pgp-photographer">Photographer</label>
+            <input type="hidden" name="photographerposted" value="1">
+            <input type="hidden" name="photographerwas" value="{{ row.PhotographerAlias }}">
+            <select id="pgp-photographer" name="photographer" class="form-control pgp-chosen" data-placeholder="Choose a photographer">
+                <option value=""></option>
+                {%- if row.PhotographerAlias != '' and photographerListed == false -%}
+                <option value="{{ row.PhotographerAlias }}" selected>{{ row.PhotographerName | Default:'Unknown person' | Escape }} (not in the group)</option>
+                {%- endif -%}
+                {%- for ph in photographerOptions -%}
+                {%- if ph.IsMember == 1 -%}
+                <option value="{{ ph.Guid }}"{% if ph.Guid == row.PhotographerAlias %} selected{% endif %}>{{ ph.Name | Escape }}</option>
+                {%- endif -%}
+                {%- endfor -%}
+            </select>
+        </div>
+        {%- endif -%}
+
         <div class="form-group">
             <label class="control-label">Events</label>
             {%- comment -%} eventsposted tells update.lava the list was on the form (an empty list then removes every link) {%- endcomment -%}
@@ -372,6 +438,23 @@ ORDER BY i.InteractionDateTime DESC;
                 <option value="{{ ev.Guid }}"{% if ev.IsLinked == 1 %} selected{% endif %}>{{ ev.Label | Escape }}</option>
                 {%- endfor -%}
             </select>
+            {%- comment -%} Event cover: one button per saved link; content.lava posts batch action=eventcover {%- endcomment -%}
+            {%- if canEdit -%}
+            {%- assign linkedEventCount = 0 -%}
+            {%- for ev in eventOptions -%}{%- if ev.IsLinked == 1 -%}{%- assign linkedEventCount = linkedEventCount | Plus:1 -%}{%- endif -%}{%- endfor -%}
+            {%- if linkedEventCount > 0 -%}
+            <div class="pgp-event-covers">
+                {%- for ev in eventOptions -%}{%- if ev.IsLinked == 1 -%}
+                <button type="button" class="pgp-cover-btn{% if ev.IsCover == 1 %} is-cover{% endif %}" data-event="{{ ev.Guid }}" aria-pressed="{% if ev.IsCover == 1 %}true{% else %}false{% endif %}"
+                        title="{% if ev.IsCover == 1 %}This photo is the cover of {{ ev.Label | Escape }} in the Events view. Click to stop using it{% else %}Use this photo as the cover of {{ ev.Label | Escape }} in the Events view{% endif %}">
+                    <i class="ti {% if ev.IsCover == 1 %}ti-star-filled{% else %}ti-star{% endif %}"></i>
+                    <span class="pgp-cover-text">{% if ev.IsCover == 1 %}Cover of{% else %}Use as cover of{% endif %}</span>
+                    <span class="pgp-cover-name">{{ ev.EventName | Escape }}</span>
+                </button>
+                {%- endif -%}{%- endfor -%}
+            </div>
+            {%- endif -%}
+            {%- endif -%}
         </div>
 
         <div class="form-group">

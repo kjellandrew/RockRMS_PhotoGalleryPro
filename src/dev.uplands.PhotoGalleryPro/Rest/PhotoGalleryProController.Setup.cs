@@ -27,7 +27,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
     public partial class PhotoGalleryProController
     {
         /// <summary>The last migration this build ships. The checklist compares it with what Rock ran.</summary>
-        private const int ExpectedMigration = 21;
+        private const int ExpectedMigration = 27;
 
         private const string ContainerNameKey = "AzureBlobContainerName";
         private const string FolderPathKey = "AzureBlobContainerFolderPath";
@@ -112,6 +112,8 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                         ResizedFileType = PageUrl( Rock.SystemGuid.Page.FILE_TYPE, "BinaryFileTypeId=" + BinaryFileTypeCache.Get( new Guid( SystemGuid.ResizedFileType ) )?.Id ),
                         Job = job == null ? null : PageUrl( Rock.SystemGuid.Page.SCHEDULED_JOB_DETAIL, "ServiceJobId=" + job.Id )
                     },
+                    Photographers = GetPhotographersGroup( rockContext ),
+                    SharePage = Rock.Web.SystemSettings.GetValue( SharePageSetting ) ?? string.Empty,
                     Roles = GetSecurityRoles( rockContext ),
                     Access = new
                     {
@@ -134,7 +136,9 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                 new { Tag = "photo", Guid = new Guid( SystemGuid.PhotoShortcode ) },
                 new { Tag = "photobento", Guid = new Guid( SystemGuid.PhotoBentoShortcode ) },
                 new { Tag = "photobanner", Guid = new Guid( SystemGuid.PhotoBannerShortcode ) },
-                new { Tag = "photogallery", Guid = new Guid( SystemGuid.PhotoGalleryShortcode ) }
+                new { Tag = "photogallery", Guid = new Guid( SystemGuid.PhotoGalleryShortcode ) },
+                new { Tag = "photoupload", Guid = new Guid( SystemGuid.PhotoUploadShortcode ) },
+                new { Tag = "photoshare", Guid = new Guid( SystemGuid.PhotoShareShortcode ) }
             };
             var tags = ours.Select( o => o.Tag ).ToList();
             var rows = new LavaShortcodeService( rockContext ).Queryable().AsNoTracking()

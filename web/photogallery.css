@@ -7,7 +7,8 @@
  * squares) and filmstrip (a large stage over a sideways strip of thumbnails).
  * Each tile shows a soft shimmer, then a tiny blurred copy, then fades the photo in.
  *
- * Theme it with these custom properties (theme:'dark' and theme:'light' set them):
+ * Theme it with these custom properties (theme:'dark' and theme:'light' set them;
+ * theme:'site' derives them from the page's text colour and adds no background):
  *   --pgp-gallery-bg       background                    --pgp-gallery-color   text
  *   --pgp-gallery-muted    secondary text                --pgp-gallery-line    control borders
  *   --pgp-gallery-control  control backgrounds           --pgp-gallery-tile    tile placeholder
@@ -15,6 +16,7 @@
  *   --pgp-accent           focus rings, active thumbnail, tag tint (#4f8cff)
  *   --pgp-accent-text      text on the accent (#fff)
  *   --pgp-scroll-offset    room left for a fixed site header when it scrolls to the stage (80px)
+ *   --pgp-gallery-row      row height of the natural grid (photoshare): 220px, 120px on phones
  * Your theme may also darken the whole page behind a dark gallery, e.g.
  *   body:has(.pgp-gallery--dark) { background: #161816; }
  *
@@ -81,6 +83,7 @@
 }
 .pgp-gallery__view:hover { color: var(--pgp-gallery-color); }
 .pgp-gallery__view[aria-pressed="true"] { color: var(--pgp-gallery-bg); }
+.pgp-gallery--site .pgp-gallery__view[aria-pressed="true"] { color: var(--pgp-accent-text, #fff); }
 .pgp-gallery__view:focus-visible { outline: 2px solid var(--pgp-accent, #4f8cff); outline-offset: 2px; }
 
 /* Tiles: no theme figure margin */
@@ -203,6 +206,22 @@
     background: var(--pgp-gallery-bg);
     color: var(--pgp-gallery-color);
   }
+  /* theme:'site' (photoshare's default): no colours of its own. No background or padding;
+     text, lines and placeholders come from the page's text colour, the selected layout
+     from the accent (--pgp-accent, else Rock's --color-primary). Works on light and dark. */
+  .pgp-gallery--site {
+    --pgp-gallery-bg: transparent;
+    --pgp-gallery-color: inherit;
+    --pgp-gallery-muted: color-mix(in srgb, currentColor 70%, transparent);
+    --pgp-gallery-line: color-mix(in srgb, currentColor 18%, transparent);
+    --pgp-gallery-control: transparent;
+    --pgp-gallery-tile: color-mix(in srgb, currentColor 7%, transparent);
+    --pgp-gallery-shine: color-mix(in srgb, currentColor 12%, transparent);
+    min-height: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+  }
 
   /* Head: title + count, then the tools (beside it from tablet up) */
   .pgp-gallery__head {
@@ -261,8 +280,14 @@
     background: var(--pgp-gallery-color);
     transition: transform 0.35s ease-out;
   }
+  .pgp-gallery--site .pgp-gallery__views::before { background: var(--pgp-accent, var(--color-primary, #4f8cff)); }
   .pgp-gallery__views[data-active="grid"]::before { transform: translateX(100%); }
   .pgp-gallery__views[data-active="filmstrip"]::before { transform: translateX(200%); }
+  /* Two options (photoshare: grid and filmstrip) */
+  .pgp-gallery__views--two { grid-template-columns: repeat(2, 1fr); }
+  .pgp-gallery__views--two::before { width: calc((100% - 6px) / 2); }
+  .pgp-gallery__views--two[data-active="grid"]::before { transform: none; }
+  .pgp-gallery__views--two[data-active="filmstrip"]::before { transform: translateX(100%); }
   @media (prefers-reduced-motion: reduce) { .pgp-gallery__views::before { transition: none; } }
 
   /* Tiles (every layout): the shimmer, the blurred copy, then the photo */
@@ -331,6 +356,27 @@
   }
   [data-view="grid"] .pgp-gallery__tile { aspect-ratio: 1; }
 
+  /* Natural grid (photoshare): justified rows. Each photo keeps its own shape; a row's
+     photos share one height and together fill the width (about --pgp-gallery-row tall);
+     the last row keeps that height instead of stretching. */
+  .pgp-gallery--natural [data-view="grid"] .pgp-gallery__items { display: flex; flex-wrap: wrap; }
+  .pgp-gallery--natural [data-view="grid"] .pgp-gallery__tile {
+    aspect-ratio: var(--pg-ar, 1.5);
+    flex: var(--pg-ar, 1.5) 1 calc(var(--pg-ar, 1.5) * var(--pgp-gallery-row, 220px));
+    min-width: 0;
+    /* A short last row (while more photos load) never grows past half again its height */
+    max-width: calc(var(--pg-ar, 1.5) * var(--pgp-gallery-row, 220px) * 1.5);
+  }
+  .pgp-gallery--natural [data-view="grid"] .pgp-gallery__items::after { content: ""; flex: 999 1 0; }
+  .pgp-gallery--natural [data-view="grid"] .pgp-gallery__more { flex: 1 1 100%; }
+  @media (max-width: 559px) {
+    .pgp-gallery--natural { --pgp-gallery-row-default: 120px; }
+    .pgp-gallery--natural [data-view="grid"] .pgp-gallery__tile {
+      flex-basis: calc(var(--pg-ar, 1.5) * var(--pgp-gallery-row, var(--pgp-gallery-row-default)));
+      max-width: none;   /* a photo alone in a row fills it; a row is never wider than the phone */
+    }
+  }
+
   /* The infinite-scroll marker: three pulsing dots */
   .pgp-gallery__more { display: flex; justify-content: center; gap: 6px; padding: 2rem 0; }
   .pgp-gallery__more span {
@@ -360,6 +406,7 @@
     background: rgb(0 0 0 / 0.25);
     scroll-margin-top: calc(var(--pgp-scroll-offset, 80px) + 16px);
   }
+  .pgp-gallery--site .pgp-gallery__frame { background: var(--pgp-gallery-tile); }
 
   .pgp-gallery__caption {
     display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
@@ -368,6 +415,8 @@
   }
   .pgp-gallery__caption-text { flex: 1 1 20rem; min-width: 0; }
   .pgp-gallery__stage-download { display: inline-flex; align-items: center; gap: 0.5rem; flex: 0 0 auto; }
+  /* photoshare: Large and Medium side by side */
+  .pgp-gallery__stage-downloads { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; flex: 0 0 auto; }
 
   [data-view="filmstrip"] .pgp-gallery__items {
     display: flex;
@@ -393,6 +442,12 @@
     box-shadow: inset 0 0 0 3px var(--pgp-accent, #4f8cff);
   }
   [data-view="filmstrip"] .pgp-gallery__items > .pgp-gallery__more { flex: 0 0 auto; align-items: center; padding: 0 1.5rem; }
+  /* Natural (photoshare): every thumbnail the same height, as wide as its photo's shape */
+  .pgp-gallery--natural [data-view="filmstrip"] .pgp-gallery__tile {
+    width: auto;
+    height: clamp(59px, 7.33vw, 88px);
+    aspect-ratio: var(--pg-ar, 1.5);
+  }
 
   /* No matches */
   .pgp-gallery__empty {
@@ -402,3 +457,6 @@
     color: var(--pgp-gallery-muted);
   }
 }
+
+/* Guard (outside the layer): the theme can't show a hidden Medium button */
+.pgp-gallery .pgp-gallery__stage-download[hidden] { display: none !important; }

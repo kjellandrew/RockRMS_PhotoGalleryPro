@@ -21,6 +21,7 @@
                     <option value="audience">Audience</option>
                     <option value="events">Events</option>
                     <option value="description">Description</option>
+                    <option value="photographer">Photographer</option>
                     <option value="all">All</option>
                 </select>
                 <input type="search" name="q" class="pgp-search"
@@ -243,6 +244,54 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {%- comment -%}
+        Share an event's photos with guests (Events view, Upload and edit only): REST Share/Settings
+        reads and saves the occurrence's PgpShareEnabled, PgpSharePassword and PgpShareUntil, and the
+        address of the page with the photoshare shortcode (one for all events, for Copy link).
+    {%- endcomment -%}
+    <div class="modal fade rock-modal pgp-share-modal" id="pgp-share-modal" tabindex="-1" role="dialog" aria-labelledby="pgp-share-title">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                    <h4 class="modal-title" id="pgp-share-title">Share photos</h4>
+                    <div class="pgp-url-meta" id="pgp-share-name"></div>
+                </div>
+                <div class="modal-body">
+                    <div class="checkbox">
+                        <label><input type="checkbox" id="pgp-share-enabled"> Let guests see and download these photos with a password</label>
+                    </div>
+                    <div class="form-group">
+                        <label class="control-label" for="pgp-share-password">Password</label>
+                        <div class="input-group">
+                            <input type="text" id="pgp-share-password" class="form-control" autocomplete="off" spellcheck="false">
+                            <span class="input-group-btn"><button type="button" class="btn btn-default" id="pgp-share-generate" title="Make up a new password">New</button></span>
+                        </div>
+                        <span class="help-block">At least 4 characters; guests don't need to match capitals. Changing it signs everyone out.</span>
+                    </div>
+                    <div class="form-group">
+                        <label class="control-label" for="pgp-share-until">Share until</label>
+                        <input type="date" id="pgp-share-until" class="form-control">
+                        <span class="help-block">Optional: the last day guests can open the photos.</span>
+                    </div>
+                    <div class="form-group pgp-share-link-group">
+                        <label class="control-label" for="pgp-share-link">Link for this event</label>
+                        <div class="input-group">
+                            <input type="text" id="pgp-share-link" class="form-control" readonly>
+                            <span class="input-group-btn"><button type="button" class="btn btn-default" id="pgp-share-copy">Copy</button></span>
+                        </div>
+                    </div>
+                    <p class="help-block pgp-share-nopage is-off" id="pgp-share-nopage">There's no link yet: an administrator sets the shared photos page on the Photo Gallery Pro setup page.</p>
+                    <p class="pgp-share-msg" id="pgp-share-msg" role="status"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" id="pgp-share-save">Save</button>
+                    <button type="button" class="btn btn-link" data-dismiss="modal">Cancel</button>
                 </div>
             </div>
         </div>
@@ -1034,6 +1083,8 @@ title: match ? 'Already in the gallery' : 'Same name twice',
                     width: '100%',
                     search_contains: true,
                     placeholder_text_multiple: select.dataset.placeholder || 'Select…',
+                    placeholder_text_single: select.dataset.placeholder || 'Select…',
+                    allow_single_deselect: true,
                     no_results_text: allowAdd ? 'Press Enter to add' : 'No match for'
                 })
                 .on('change', function () {
@@ -1482,6 +1533,28 @@ title: 'Flag ' + escapeHtml(name || 'this photo'),
         if (panel) { setRating(panel.dataset.guid, parseInt(e.target.value, 10)); }
     });
 
+    /* Details panel: make this photo an event's cover in the Events view, or stop (batch action=eventcover).
+       One cover per event, so turning it on here replaces whichever photo was the cover. */
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('.pgp-cover-btn');
+        if (!btn || btn.disabled) { return; }
+        var panel = btn.closest('.pgp-detail-panel[data-guid]');
+        if (!panel) { return; }
+        var on = !btn.classList.contains('is-cover');
+        var name = btn.querySelector('.pgp-cover-name').textContent;
+        btn.disabled = true;
+        postForm(batchUrl, { guids: panel.dataset.guid, action: 'eventcover', event: btn.dataset.event, set: on ? '1' : '0' }, '[data-pgp-batch-action]').then(function () {
+            btn.classList.toggle('is-cover', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            btn.querySelector('.ti').className = 'ti ' + (on ? 'ti-star-filled' : 'ti-star');
+            btn.querySelector('.pgp-cover-text').textContent = on ? 'Cover of' : 'Use as cover of';
+            btn.title = on ? 'This photo is the cover of ' + name + ' in the Events view. Click to stop using it'
+                           : 'Use this photo as the cover of ' + name + ' in the Events view';
+        }).catch(function (error) {
+            reportFailure({ target: btn }, error && error.message ? error.message : 'Cover not saved.');
+        }).then(function () { btn.disabled = false; });
+    });
+
     /* Keys 0-5 rate the filmstrip image, or the image open in the details panel (grid view) */
     document.addEventListener('keydown', function (e) {
         if (!/^[0-5]$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) { return; }
@@ -1818,6 +1891,96 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
         }
     });
 
+    /* ===== Share an event's photos (Events view) ===== */
+    var shareModal = document.getElementById('pgp-share-modal');
+    var shareApi = '/api/dev_uplands/PhotoGalleryPro/Share/Settings';
+    var shareEvent = null, sharePage = '';
+    function shareEl(id) { return document.getElementById('pgp-share-' + id); }
+    function shareLink() {
+        var page = sharePage.trim();
+        if (!page || !shareEvent) { return ''; }
+        return page + (page.indexOf('?') >= 0 ? '&' : '?') + 'event=' + shareEvent;
+    }
+    function updateShareForm() {
+        var on = shareEl('enabled').checked;
+        shareEl('link').value = on ? shareLink() : '';
+        shareModal.querySelector('.pgp-share-link-group').classList.toggle('is-off', !on || !shareLink());
+        shareEl('nopage').classList.toggle('is-off', !on || !!sharePage.trim());
+    }
+    function shareMessage(text, isError) {
+        var msg = shareEl('msg');
+        msg.textContent = text || '';
+        msg.classList.toggle('text-danger', !!isError);
+    }
+    function fillShare(data) {
+        shareEl('enabled').checked = !!data.Enabled;
+        shareEl('password').value = data.Password || '';
+        shareEl('until').value = data.Until || '';
+        sharePage = data.PageUrl || '';
+        updateShareForm();
+    }
+    function shareFetch(url, options) {
+        return fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' } }, options || {}))
+            .then(function (r) {
+                return r.text().then(function (t) {
+                    var data = {}; try { data = t ? JSON.parse(t) : {}; } catch (e) { data = { Message: t }; }
+                    if (!r.ok) { throw new Error(data.Message || data.message || ('Request failed (' + r.status + ')')); }
+                    return data;
+                });
+            });
+    }
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('.pgp-share-open');
+        if (!btn) { return; }
+        shareEvent = btn.dataset.eventGuid;
+        shareEl('name').textContent = btn.dataset.eventLabel || '';
+        fillShare({});
+        shareMessage('Loading…');
+        jQuery(shareModal).modal('show');
+        shareFetch(shareApi + '?event=' + encodeURIComponent(shareEvent)).then(function (data) {
+            fillShare(data);
+            shareMessage('');
+        }).catch(function (error) { shareMessage(error.message, true); });
+    });
+    shareEl('enabled').addEventListener('change', updateShareForm);
+    shareEl('generate').addEventListener('click', function () {
+        var words = ['amber', 'birch', 'cedar', 'delta', 'ember', 'fable', 'grove', 'harbor', 'island', 'juniper', 'kindle', 'lantern', 'maple', 'north', 'orchard', 'pebble', 'quill', 'river', 'summit', 'timber', 'valley', 'willow'];
+        var pick = function () { return words[Math.floor(Math.random() * words.length)]; };
+        shareEl('password').value = pick() + '-' + pick() + '-' + (10 + Math.floor(Math.random() * 90));
+        if (!shareEl('enabled').checked) { shareEl('enabled').checked = true; updateShareForm(); }
+    });
+    shareEl('copy').addEventListener('click', function () {
+        var link = shareEl('link').value;
+        if (!link) { return; }
+        (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () {
+            shareMessage('Link copied. Send the password separately.');
+        }).catch(function () { shareEl('link').select(); shareMessage('Press Ctrl+C (⌘C) to copy.'); });
+    });
+    /* The page is one WebForms form: Enter must never submit it */
+    shareModal.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.stopPropagation(); }
+    });
+    shareEl('save').addEventListener('click', function () {
+        var save = shareEl('save');
+        save.disabled = true;
+        shareMessage('Saving…');
+        shareFetch(shareApi, {
+            method: 'POST',
+            body: JSON.stringify({
+                Event: shareEvent,
+                Enabled: shareEl('enabled').checked,
+                Password: shareEl('password').value,
+                Until: shareEl('until').value
+            })
+        }).then(function (data) {
+            fillShare(data);
+            shareMessage(data.IsOpen ? 'Saved. Guests can open these photos with the password.' : 'Saved. These photos aren\u2019t shared.');
+            htmx.trigger(grid, 'pgp:refresh');
+        }).catch(function (error) {
+            shareMessage(error.message, true);
+        }).then(function () { save.disabled = false; });
+    });
+
     function openUrlBuilder(data) {
         if (!data || !data.guid || !data.image) { return; } /* still processing */
         urlImage = { guid: data.guid, image: data.image || data.guid, name: data.name || '', width: data.width || '?', height: data.height || '?' };
@@ -2025,14 +2188,42 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
     background: var(--color-interface-softest, #fff); color: var(--color-interface-strong, #3d444d);
 }
 .pgp-event-card:hover, .pgp-event-card:focus-visible { border-color: var(--color-interface-medium, #8b8ba7); outline: none; }
+/* The image is taken out of flow so a portrait cover can't stretch the 4:3 box */
 .pgp-event-card-media {
+    position: relative; overflow: hidden; flex: none;
     display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3;
     background: var(--color-interface-soft, #d9d9e3); color: var(--color-interface-medium, #8b8ba7); font-size: 32px;
 }
-.pgp-event-card-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pgp-event-card-media img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .pgp-event-card-body { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; min-width: 0; }
 .pgp-event-card-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pgp-event-card-meta { font-size: 12px; color: var(--color-interface-medium, #8b8ba7); }
+.pgp-event-card-wrap { position: relative; display: flex; min-width: 0; }
+.pgp-event-card-wrap > .pgp-event-card { flex: 1 1 auto; width: 100%; }
+.pgp-event-shared { align-self: flex-start; margin: 0 10px 8px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px;
+    background: var(--color-success-soft, #d4edda); color: var(--color-success-strong, #155724); }
+.pgp-share-open {
+    position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%;
+    background: rgba(0, 0, 0, .55); color: #fff; font-size: 16px; line-height: 30px; cursor: pointer; opacity: .85;
+}
+.pgp-share-open:hover, .pgp-share-open:focus-visible { opacity: 1; background: rgba(0, 0, 0, .8); }
+.pgp-share-open.is-shared { background: var(--color-primary, #ee7624); }
+.pgp-share-link-group.is-off, .pgp-share-nopage.is-off { display: none; }
+.pgp-share-msg { margin: 0; min-height: 1.4em; }
+
+/* Details panel: "Use as cover of" an event, one button per linked event */
+.pgp-event-covers { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; }
+.pgp-cover-btn {
+    display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px;
+    border: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 999px; background: transparent;
+    color: var(--color-interface-strong, #3d444d); font-size: 12px; line-height: 1.6; cursor: pointer;
+}
+.pgp-cover-btn:hover, .pgp-cover-btn:focus-visible { border-color: var(--color-interface-medium, #8b8ba7); }
+.pgp-cover-btn.is-cover { border-color: var(--color-primary, #ee7624); }
+.pgp-cover-btn.is-cover .ti { color: var(--color-primary, #ee7624); }
+.pgp-cover-btn:disabled { opacity: .6; cursor: wait; }
+.pgp-cover-text { flex: none; color: var(--color-interface-medium, #8b8ba7); }
+.pgp-cover-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 
 /* Empty deleted view */
 .pgp-empty-fun { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 48px 12px; text-align: center; }
@@ -2519,6 +2710,8 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
 /* URL builder modal */
 .pgp-is-hidden { display: none !important; }
 .pgp-url-meta { margin-top: 2px; font-size: 12px; color: var(--color-interface-medium, #8b8ba7); word-break: break-all; }
+/* In a rock-modal title bar (theme colour, near-white title): match the title, a little softer */
+.rock-modal .modal-header .pgp-url-meta { color: rgba(255, 255, 255, 0.85); }
 .pgp-url-presets { display: flex; flex-wrap: wrap; gap: 4px; }
 .pgp-url-color { display: block; width: 48px; height: 30px; padding: 2px; border: 1px solid var(--color-interface-soft, #d9d9e3); border-radius: 4px; cursor: pointer; }
 .pgp-url-preview {

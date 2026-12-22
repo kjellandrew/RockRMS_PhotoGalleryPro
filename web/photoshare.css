@@ -1,0 +1,83 @@
+/*
+ * Photo Gallery Pro: the photoshare shortcode (shortcode-share.lava, photoshare.js).
+ * The photos themselves use the public gallery's styles (photogallery.css).
+ *
+ * Each event is a card: the cover on top, name and "date · n photos" below. Its colours
+ * come from the site: the card's background is Rock's --color-interface-softest (else
+ * none), its border the page's text colour at 15%, its hover and focus the accent
+ * (--color-primary). Headings, text, the password field and buttons (form-group,
+ * form-control, btn, btn-primary, btn-link) are left to the site's theme.
+ *
+ * Custom properties (set on :root, a section, or a class passed with class:'…'):
+ *   --pgp-share-gap           space between cards        (1.5rem)
+ *   --pgp-share-min           narrowest a card gets       (15rem)
+ *   --pgp-share-accent        card hover border, focus    (var(--color-primary, currentColor))
+ *   --pgp-share-card-bg       card background             (Rock's --color-interface-softest, else transparent)
+ *   --pgp-share-border        card border                 (the text colour at 15%)
+ *   --pgp-share-radius        card corners                (8px)
+ *   --pgp-share-dialog-bg     dialog background           (Rock's --color-interface-softest, else Canvas)
+ *   --pgp-share-dialog-color  dialog text                 (Rock's --color-interface-stronger, else CanvasText)
+ *   Set the two dialog properties together.
+ *
+ * Hooks: .pgp-share (.is-open: an event's photos are showing), __list, __head, __title,
+ *   __intro, __empty, __events, __event, __event-media, __event-body, __event-name,
+ *   __event-meta, __gallery, __back, __status, __dialog, __dialog-title, __dialog-event,
+ *   __password, __error, __actions, __unlock (.is-busy), __cancel
+ *
+ * Everything below the guards sits in the cascade layer "pgp": any theme rule outside a
+ * layer beats it, whatever its selector, with no !important.
+ */
+
+/* Guards (outside the layer): a theme's rules can't undo what is shown when */
+.pgp-share.is-open .pgp-share__list,
+.pgp-share:not(.is-open) .pgp-share__gallery,
+.pgp-share .pgp-share__back[hidden],
+.pgp-share .pgp-share__status:empty,
+.pgp-share .pgp-share__error:empty { display: none; }
+.pgp-share .pgp-share__event-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+@layer pgp {
+    /* The list: a grid that fits as many cards as the width allows */
+    .pgp-share__events {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--pgp-share-min, 15rem)), 1fr));
+        gap: var(--pgp-share-gap, 1.5rem);
+        margin: 0; padding: 0; list-style: none;
+    }
+    .pgp-share__events > li { display: flex; margin: 0; }
+
+    /* A card (a button underneath): the site's surface colour, a light border, rounded */
+    .pgp-share__event {
+        --pgp-share-accent-value: var(--pgp-share-accent, var(--color-primary, currentColor));
+        display: flex; flex-direction: column; width: 100%;
+        margin: 0; padding: 0; overflow: hidden;
+        font: inherit; color: inherit; text-align: left; cursor: pointer;
+        background: var(--pgp-share-card-bg, var(--color-interface-softest, transparent));
+        border: 1px solid var(--pgp-share-border, color-mix(in srgb, currentColor 15%, transparent));
+        border-radius: var(--pgp-share-radius, 8px);
+        transition: border-color 0.15s ease-out;
+    }
+    .pgp-share__event:hover { border-color: var(--pgp-share-accent-value); }
+    .pgp-share__event:focus-visible { outline: 2px solid var(--pgp-share-accent-value); outline-offset: 2px; }
+
+    .pgp-share__event-media { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; flex: none; }
+    .pgp-share__event-body { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.75rem 1rem; min-width: 0; }
+    .pgp-share__event-name { font-weight: 600; }
+    .pgp-share__event-meta { font-size: 0.875em; opacity: 0.75; }
+
+    /* The event's title gets focus when its photos open (for screen readers); no ring for that */
+    .pgp-share .pgp-gallery__title:focus { outline: none; }
+
+    /* The password dialog: background and text are set as a pair, so it stays readable on
+       light and dark themes */
+    .pgp-share__dialog {
+        width: min(26rem, calc(100vw - 2rem));
+        padding: 1.5rem;
+        color: var(--pgp-share-dialog-color, var(--color-interface-stronger, CanvasText));
+        background: var(--pgp-share-dialog-bg, var(--color-interface-softest, Canvas));
+        border: 0;
+    }
+    .pgp-share__dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+    .pgp-share__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .pgp-share__unlock.is-busy { cursor: wait; }
+}

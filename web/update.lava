@@ -45,6 +45,37 @@
 {%- endif -%}
 {%- assign personAliasId = CurrentPerson.PrimaryAliasId | Default:0 -%}
 
+{%- comment -%}
+    Photographer (a PersonAlias Guid): saved only when the form sent it (photographerposted) and it
+    changed. A new choice must be the primary alias of an active member of the Photographers group
+    (setup page); the photo's current photographer may stay even after leaving the group. Blank clears it.
+{%- endcomment -%}
+{%- assign photographerPosted = Form.photographerposted | Default:'' -%}
+{%- assign photographerIn = Form.photographer | Remove:"'" | Trim | Downcase | Default:'' -%}
+{%- assign photographerWas = Form.photographerwas | Remove:"'" | Trim | Downcase | Default:'' -%}
+{%- assign photographerChanged = false -%}
+{%- assign photographerError = '' -%}
+{%- if photographerPosted == '1' and photographerIn != photographerWas -%}
+    {%- assign photographerChanged = true -%}
+    {%- if photographerIn != '' -%}
+        {%- sql alias:'x{{ photographerIn }}' return:'photographerRows' -%}
+DECLARE @GroupGuid uniqueidentifier = TRY_CAST((SELECT TOP 1 DefaultValue FROM Attribute
+    WHERE EntityTypeId IS NULL AND EntityTypeQualifierColumn = 'SystemSetting'
+      AND [Key] = 'dev_uplands.PhotoGalleryPro.PhotographersGroup') AS uniqueidentifier);
+SELECT TOP 1 pa.Id
+FROM PersonAlias pa
+INNER JOIN Person p ON p.PrimaryAliasId = pa.Id
+INNER JOIN GroupMember gm ON gm.PersonId = p.Id AND gm.GroupMemberStatus = 1 AND gm.IsArchived = 0
+INNER JOIN [Group] g ON g.Id = gm.GroupId AND g.Guid = @GroupGuid AND g.IsActive = 1 AND g.IsArchived = 0
+WHERE pa.Guid = TRY_CAST(SUBSTRING(@alias, 2, 100) AS uniqueidentifier);
+        {%- endsql -%}
+        {%- assign photographerCount = photographerRows | Size -%}
+        {%- if photographerCount == 0 -%}
+            {%- assign photographerError = 'Choose a photographer from the Photographers group.' -%}
+        {%- endif -%}
+    {%- endif -%}
+{%- endif -%}
+
 {%- comment -%} The file must belong to this File Type and be live; also its current IsPublic value {%- endcomment -%}
 {%- sql guid:'x{{ fileGuid }}' filetypeid:'{{ fileTypeId }}' return:'fileRows' -%}
 SELECT TOP 1 bf.Id, ISNULL(av.Value, '') AS PublicValue
@@ -134,6 +165,8 @@ WHERE DefinedTypeId = @dt
 {%- assign saveError = '' -%}
 {%- if fileRowCount == 1 and takenError != '' -%}
     {%- assign saveError = takenError -%}
+{%- elsif fileRowCount == 1 and photographerError != '' -%}
+    {%- assign saveError = photographerError -%}
 {%- elsif fileRowCount == 1 -%}
     {%- modifybinaryfile id:'{{ fileGuid }}' -%}
         [[ attribute key:'PgpKeywords' ]]{{ keywordValue }}[[ endattribute ]]
@@ -152,6 +185,16 @@ WHERE DefinedTypeId = @dt
     {%- if saveSuccess and takenChanged -%}
         {%- modifybinaryfile id:'{{ fileGuid }}' -%}
             [[ attribute key:'PgpDateTaken' ]]{{ takenValue }}[[ endattribute ]]
+        {%- endmodifybinaryfile -%}
+        {%- assign saveSuccess = ModifyResult.Success -%}
+        {%- assign saveError = ModifyResult.ErrorMessage -%}
+        {%- assign saveValidation = ModifyResult.ValidationErrors -%}
+    {%- endif -%}
+
+    {%- comment -%} Photographer in its own command, only when it changed (same reason as Date Taken) {%- endcomment -%}
+    {%- if saveSuccess and photographerChanged -%}
+        {%- modifybinaryfile id:'{{ fileGuid }}' -%}
+            [[ attribute key:'PgpPhotographer' ]]{{ photographerIn }}[[ endattribute ]]
         {%- endmodifybinaryfile -%}
         {%- assign saveSuccess = ModifyResult.Success -%}
         {%- assign saveError = ModifyResult.ErrorMessage -%}
@@ -193,6 +236,12 @@ WHERE SourceEntityTypeId = @BinaryFileEntityTypeId AND SourceEntityId = @id
   AND TargetEntityTypeId = @OccurrenceEntityTypeId AND PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
   AND TargetEntityId NOT IN (SELECT Id FROM @Wanted);
 
+-- A photo unlinked from an event is no longer its cover
+DELETE FROM RelatedEntity
+WHERE SourceEntityTypeId = @BinaryFileEntityTypeId AND SourceEntityId = @id
+  AND TargetEntityTypeId = @OccurrenceEntityTypeId AND PurposeKey = 'PHOTO-GALLERY-PRO-EVENT-KEY'
+  AND TargetEntityId NOT IN (SELECT Id FROM @Wanted);
+
 INSERT INTO RelatedEntity ([SourceEntityTypeId], [SourceEntityId], [TargetEntityTypeId], [TargetEntityId], [PurposeKey], [IsSystem], [Order],
                            [CreatedDateTime], [ModifiedDateTime], [CreatedByPersonAliasId], [ModifiedByPersonAliasId], [Guid])
 SELECT @BinaryFileEntityTypeId, @id, @OccurrenceEntityTypeId, w.Id, 'PHOTO-GALLERY-PRO-EVENT', 0, 0,
@@ -214,7 +263,7 @@ WHERE NOT EXISTS (
 {%- elsif saveSuccess -%}
 <div class="pgp-saved"><i class="ti ti-check"></i> Saved</div>
 {%- comment -%} New keywords and a new date taken change what the panel shows: reload it {%- endcomment -%}
-{%- if newKeywordsIn != '' or takenChanged -%}
+{%- if newKeywordsIn != '' or takenChanged or photographerChanged -%}
 <div hx-get="^/photo-gallery-pro/detail?guid={{ fileGuid }}&saved=1" hx-trigger="load" hx-target="#pgp-detail"></div>
 {%- endif -%}
 {%- else -%}

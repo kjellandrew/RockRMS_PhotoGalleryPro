@@ -1,0 +1,161 @@
+{%- comment -%}
+    PHOTO SHORTCODE (photoshare): password-protected event galleries for guests.
+    Lists the event occurrences an editor shared (Share… on the gallery's Events view):
+    sharing on, a password, not past its end date, with at least one photo. Choosing one
+    asks for the password (REST Share/Unlock sets a signed cookie for 3 days, or until the
+    password changes or sharing ends); then the event's photos open in the public gallery
+    (gallery-section.lava, photogallery.js) with Large and Medium downloads. No sign-in.
+    Photos marked Public No are included; flagged and deleted ones never are.
+    Styles: photoshare.css (+ photogallery.css). Behaviour: photoshare.js (+ photogallery.js).
+
+    Parameters
+      event       one occurrence Guid only (?event=guid in the address also opens one)
+      title       heading above the list (default: the page's title); showtitle false hides it
+      theme       site (default: the page's own colours), dark or light, for the photos
+      class       extra classes
+
+    Theme hooks (photoshare.css): .pgp-share, __head, __title, __intro, __events, __event,
+    __event-media, __event-body, __event-name, __event-meta, __empty, __dialog, __dialog-title,
+    __dialog-event, __password, __error, __unlock, __cancel, __back, __gallery; states
+    is-open (an event's photos are showing) and is-busy (on the Unlock button).
+{%- endcomment -%}
+{{ '/Plugins/dev_uplands/PhotoGalleryPro/photogallery.css' | AddCssLink:true }}
+{{ '/Plugins/dev_uplands/PhotoGalleryPro/photoshare.css' | AddCssLink:true }}
+{{ '/Plugins/dev_uplands/PhotoGalleryPro/photogallery.js' | AddScriptLink:true }}
+{{ '/Plugins/dev_uplands/PhotoGalleryPro/photoshare.js' | AddScriptLink:true }}
+{%- assign rockNow = 'Now' | Date:'yyyyMMddHHmmss' -%}
+{%- assign psOnly = event | Trim | Remove:"'" | Downcase | Default:'' -%}
+{%- assign psAsked = PageParameter.event | Trim | Remove:"'" | Downcase | Default:'' -%}
+{%- assign psClass = class | Trim -%}
+
+{%- comment -%} Shared occurrences (attribute Guids from migration 26), newest first, with a cover and a photo count {%- endcomment -%}
+{%- sql now:'{{ rockNow }}' only:'x{{ psOnly }}' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
+DECLARE @OnlyGuid uniqueidentifier = TRY_CAST(SUBSTRING(@only, 2, 100) AS uniqueidentifier);
+DECLARE @FileTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '83deab58-3e98-430b-ad2a-90b8fbe0c3ff');
+DECLARE @ResizedTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '1fb2d8d9-8015-4adc-931b-54c770b70c35');
+DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '03523789-e61d-4a53-92e6-f9d08e8f4c8e');
+DECLARE @MidAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'e05e356d-f369-4659-8c30-31b6d93a236f');
+DECLARE @RatingAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '61e567bd-760f-4464-b84d-83d4e3c885c0');
+DECLARE @FlagAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '65a136b2-d4f7-4623-aefb-fe2d9ba014bf');
+DECLARE @EnabledAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '8784f468-162e-4809-8e50-bc0b1e2adb14');
+DECLARE @PasswordAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '587225c6-7070-4e94-ba4e-4a37593e9a79');
+DECLARE @UntilAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '746dc6b4-6e8e-454f-be92-a10b3a3658b1');
+DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
+DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
+
+-- The photos guests may see: live, processed, not flagged, no original larger than 3840 px handed out
+DECLARE @Photos TABLE (OccurrenceId int, FileId int, ThumbGuid uniqueidentifier, ThumbVersion varchar(20), Rating decimal(9, 2), IsCover bit, CreatedDateTime datetime);
+INSERT INTO @Photos
+SELECT re.TargetEntityId, bf.Id, th.Guid, FORMAT(th.ModifiedDateTime, 'yyyyMMddHHmmss'),
+       TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)),
+       CASE WHEN EXISTS (SELECT 1 FROM RelatedEntity k
+                         WHERE k.SourceEntityTypeId = @BinaryFileEntityTypeId AND k.SourceEntityId = bf.Id
+                           AND k.TargetEntityTypeId = @OccurrenceEntityTypeId AND k.TargetEntityId = re.TargetEntityId
+                           AND k.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT-KEY') THEN 1 ELSE 0 END,
+       bf.CreatedDateTime
+FROM RelatedEntity re
+INNER JOIN AttributeValue en ON en.AttributeId = @EnabledAttributeId AND en.EntityId = re.TargetEntityId AND en.Value IN ('True', 'true', '1')
+INNER JOIN BinaryFile bf ON bf.Id = re.SourceEntityId
+INNER JOIN AttributeValue thv ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = bf.Id
+INNER JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @ResizedTypeId
+LEFT JOIN AttributeValue mdv ON mdv.AttributeId = @MidAttributeId AND mdv.EntityId = bf.Id
+LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueidentifier) AND md.BinaryFileTypeId = @ResizedTypeId
+LEFT JOIN AttributeValue rt ON rt.AttributeId = @RatingAttributeId AND rt.EntityId = bf.Id
+LEFT JOIN AttributeValue fl ON fl.AttributeId = @FlagAttributeId AND fl.EntityId = bf.Id
+WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.TargetEntityTypeId = @OccurrenceEntityTypeId
+  AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
+  AND bf.BinaryFileTypeId = @FileTypeId AND bf.IsTemporary = 0
+  AND LTRIM(RTRIM(ISNULL(fl.Value, ''))) = ''
+  AND (md.Id IS NOT NULL OR (ISNULL(bf.Width, 0) <= 3840 AND ISNULL(bf.Height, 0) <= 3840));
+
+SELECT LOWER(CAST(o.Guid AS varchar(36))) AS EventGuid, ei.Name,
+       ISNULL(FORMAT(COALESCE(s.EffectiveStartDate, o.NextStartDateTime), 'MMM d, yyyy'), '') AS EventDate,
+       (SELECT COUNT(*) FROM @Photos p WHERE p.OccurrenceId = o.Id) AS PhotoCount,
+       ISNULL(cover.ThumbGuid, '') AS ThumbGuid, ISNULL(cover.ThumbVersion, '') AS ThumbVersion
+FROM EventItemOccurrence o
+INNER JOIN EventItem ei ON ei.Id = o.EventItemId
+LEFT JOIN Schedule s ON s.Id = o.ScheduleId
+INNER JOIN AttributeValue en ON en.AttributeId = @EnabledAttributeId AND en.EntityId = o.Id AND en.Value IN ('True', 'true', '1')
+INNER JOIN AttributeValue pw ON pw.AttributeId = @PasswordAttributeId AND pw.EntityId = o.Id AND LTRIM(RTRIM(ISNULL(pw.Value, ''))) <> ''
+LEFT JOIN AttributeValue un ON un.AttributeId = @UntilAttributeId AND un.EntityId = o.Id
+OUTER APPLY (
+    SELECT TOP 1 LOWER(CAST(p.ThumbGuid AS varchar(36))) AS ThumbGuid, p.ThumbVersion
+    FROM @Photos p WHERE p.OccurrenceId = o.Id
+    ORDER BY p.IsCover DESC, p.Rating DESC, p.CreatedDateTime DESC
+) cover
+WHERE (NULLIF(LTRIM(RTRIM(ISNULL(un.Value, ''))), '') IS NULL OR CAST(TRY_CAST(un.Value AS datetime2) AS date) >= CAST(@RockNow AS date))
+  AND (@OnlyGuid IS NULL OR o.Guid = @OnlyGuid)
+  AND EXISTS (SELECT 1 FROM @Photos p WHERE p.OccurrenceId = o.Id)
+ORDER BY COALESCE(s.EffectiveStartDate, o.NextStartDateTime) DESC, ei.Name;
+{%- endsql -%}
+{%- assign psEvents = results -%}
+{%- assign psCount = psEvents | Size -%}
+{%- assign psOpen = psOnly | Default:psAsked -%}
+
+{%- comment -%} The gallery for one event: cloned by photoshare.js, which fills in its photos {%- endcomment -%}
+{%- assign pgTitle = 'Photos' -%}
+{%- assign pgShowTitle = true -%}
+{%- assign pgView = 'grid' -%}
+{%- assign pgTheme = theme | Trim | Downcase -%}
+{%- if pgTheme != 'light' and pgTheme != 'dark' %}{% assign pgTheme = 'site' %}{% endif -%}
+{%- assign pgDownload = true -%}
+{%- assign pgClass = '' -%}
+{%- assign pgId = 'pgp-share-gallery' -%}
+{%- assign photoJson = '[]' -%}
+{%- assign photoCount = 0 -%}
+{%- assign pgManual = true -%}
+{%- assign pgShareSizes = true -%}
+{%- assign pgSimple = true -%}
+{%- assign pgDownloadUrl = '/api/dev_uplands/PhotoGalleryPro/Share/Download?event={event}&photo={photo}&size={size}' -%}
+{%- assign psTitle = title | Trim | Default:CurrentPage.PageTitle | Default:'Event photos' -%}
+{%- assign psShowTitle = showtitle | Default:'true' | AsBoolean -%}
+
+<div class="pgp-share{% if psClass != '' %} {{ psClass | Escape }}{% endif %}" data-pgp-share data-api="/api/dev_uplands/PhotoGalleryPro/Share/" data-open="{{ psOpen | Escape }}"{% if psOnly != '' %} data-only{% endif %}>
+  <div class="pgp-share__list">
+    {%- if psShowTitle %}
+    <div class="pgp-share__head">
+      <h2 class="pgp-share__title">{{ psTitle | Escape }}</h2>
+      {%- if psCount > 0 %}<p class="pgp-share__intro">Choose your event. You'll need the password you were given.</p>{% endif %}
+    </div>
+    {%- endif %}
+    {%- if psCount == 0 %}
+    <p class="pgp-share__empty">There are no event photos to share right now.</p>
+    {%- else %}
+    <ul class="pgp-share__events">
+      {%- for ev in psEvents %}
+      {%- assign evCount = ev.PhotoCount | AsInteger %}
+      <li>
+        <button type="button" class="pgp-share__event" data-event="{{ ev.EventGuid }}" data-name="{{ ev.Name | Escape }}" aria-haspopup="dialog">
+          <span class="pgp-share__event-media">{% if ev.ThumbGuid != '' %}<img src="/GetImage.ashx?guid={{ ev.ThumbGuid }}&v={{ ev.ThumbVersion }}" alt="" loading="lazy">{% endif %}</span>
+          <span class="pgp-share__event-body">
+            <span class="pgp-share__event-name">{{ ev.Name | Escape }}</span>
+            <span class="pgp-share__event-meta">{% if ev.EventDate != '' %}{{ ev.EventDate }} · {% endif %}{{ evCount }} {% if evCount == 1 %}photo{% else %}photos{% endif %}</span>
+          </span>
+        </button>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+  </div>
+
+  <div class="pgp-share__gallery" aria-live="polite">
+    <button type="button" class="btn btn-link pgp-share__back">&larr; All events</button>
+    <p class="pgp-share__status" role="status"></p>
+  </div>
+  <template data-share-gallery>{% include '~/Plugins/dev_uplands/PhotoGalleryPro/gallery-section.lava' %}</template>
+
+  <dialog class="pgp-share__dialog" aria-labelledby="pgp-share-dialog-title">
+    <h3 class="pgp-share__dialog-title" id="pgp-share-dialog-title">Enter the password</h3>
+    <p class="pgp-share__dialog-event"></p>
+    <div class="form-group">
+      <label class="control-label" for="pgp-share-password">Password</label>
+      <input type="password" class="form-control pgp-share__password" id="pgp-share-password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+    </div>
+    <p class="pgp-share__error" role="alert"></p>
+    <div class="pgp-share__actions">
+      <button type="button" class="btn btn-primary pgp-share__unlock">Show photos</button>
+      <button type="button" class="btn btn-link pgp-share__cancel">Cancel</button>
+    </div>
+  </dialog>
+</div>

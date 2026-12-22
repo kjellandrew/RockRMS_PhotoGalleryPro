@@ -33,6 +33,7 @@
     <Reference Include="Newtonsoft.Json"><HintPath>$(RockLib)Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Quartz"><HintPath>$(RockLib)Quartz.dll</HintPath><Private>false</Private></Reference>
     <!-- ImageSharp 2.1.x ships with Rock; the plugin uses Rock's copy -->
+    <Reference Include="Microsoft.Owin"><HintPath>$(RockLib)Microsoft.Owin.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="SixLabors.ImageSharp"><HintPath>$(RockLib)SixLabors.ImageSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="System.Memory"><HintPath>$(RockLib)System.Memory.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="System.Buffers"><HintPath>$(RockLib)System.Buffers.dll</HintPath><Private>false</Private></Reference>

@@ -17,7 +17,7 @@ for dll in \
   Rock.Lava.Shared.dll \
   EntityFramework.dll EntityFramework.SqlServer.dll \
   System.Web.Http.dll Newtonsoft.Json.dll Quartz.dll \
-  SixLabors.ImageSharp.dll \
+  SixLabors.ImageSharp.dll Microsoft.Owin.dll \
   System.Memory.dll System.Buffers.dll System.Numerics.Vectors.dll \
   System.Runtime.CompilerServices.Unsafe.dll
 do

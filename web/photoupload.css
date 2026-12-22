@@ -1,0 +1,188 @@
+/*
+ * Photo Gallery Pro: the photoupload shortcode (shortcode-upload.lava, photoupload.js).
+ *
+ * Buttons, fields, radios and checkboxes use Rock's own classes (btn, btn-primary,
+ * form-group, form-control, radio, checkbox), so the site's theme styles them. This file
+ * only lays out the steps, the drop zone and the file list, using the page's own font and
+ * colours (currentColor), so it works on light and dark themes.
+ *
+ * Custom properties (set on :root, a section, or a class passed with class:'…'):
+ *   --pgp-upload-accent   drop zone and selection highlight   (var(--color-primary, currentColor))
+ *   --pgp-upload-border   lines and the drop zone's dashes     (color-mix of currentColor, 25%)
+ *   --pgp-upload-bg       drop zone background                 (transparent)
+ *   --pgp-upload-radius   corners                              (8px)
+ *   --pgp-upload-gap      space between parts                  (1rem)
+ *   --pgp-upload-max      widest the whole thing gets          (48rem)
+ *
+ * Hooks:
+ *   .pgp-upload[data-step="event|upload|details|done"]    the step showing
+ *   .pgp-upload--signin, .pgp-upload--denied               not signed in / no access
+ *   .pgp-upload.is-uploading, .has-items, .is-saving       states
+ *   .pgp-upload.is-started (photos going up: the zone is hidden), .is-done (all finished),
+ *     .is-adding-more (Add more photos showed the zone again)
+ *   .pgp-upload__step--event | --upload | --details | --done
+ *   .pgp-upload__heading, __message, __actions, __chosen
+ *   Step 1: .pgp-upload__event-choice (No event / From a special event…), __no-event, __pick-event,
+ *     __event-picker (opened: .pgp-upload.is-picking-event), __event-note (with Rock's help-block),
+ *     __events, __event (.is-selected), __event-name, __event-meta, __event-back
+ *   .pgp-upload__zone (.is-dragover), __icon, __zone-text, __pick, __hint
+ *   .pgp-upload__summary ("Uploading 3 / 12", then "12 / 12 uploaded"), __total (the one progress bar),
+ *     __add-more, __list, __item[data-state="waiting|uploading|added|warning|skipped|rejected|failed"],
+ *     __name, __size, __status, __anyway. Only warning, skipped, rejected and failed rows show.
+ *   .pgp-upload__save, __spinner (shown while .is-saving), __save-text
+ *   .pgp-upload__error
+ *
+ * Everything below sits in the cascade layer "pgp": any theme rule outside a layer beats it,
+ * whatever its selector, with no !important.
+ */
+
+@layer pgp {
+    .pgp-upload {
+        --pgp-upload-accent-value: var(--pgp-upload-accent, var(--color-primary, currentColor));
+        --pgp-upload-border-value: var(--pgp-upload-border, color-mix(in srgb, currentColor 25%, transparent));
+        max-width: var(--pgp-upload-max, 48rem);
+        margin-inline: auto;
+    }
+
+    .pgp-upload__heading { margin-top: 0; }
+    .pgp-upload__heading:focus { outline: none; }
+    .pgp-upload__message { margin-bottom: var(--pgp-upload-gap, 1rem); }
+
+    .pgp-upload__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: center;
+        margin-top: var(--pgp-upload-gap, 1rem);
+    }
+
+    .pgp-upload__chosen {
+        gap: 0.25rem 0.5rem;
+        align-items: baseline;
+        padding-bottom: 0.75rem;
+        margin-bottom: var(--pgp-upload-gap, 1rem);
+        border-bottom: 1px solid var(--pgp-upload-border-value);
+    }
+
+    /* Step 1: events */
+    .pgp-upload__events {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        max-height: 22rem;
+        overflow-y: auto;
+        border: 1px solid var(--pgp-upload-border-value);
+        border-radius: var(--pgp-upload-radius, 8px);
+    }
+    .pgp-upload__event + .pgp-upload__event { border-top: 1px solid var(--pgp-upload-border-value); }
+    .pgp-upload__event-name { font-weight: 600; }
+    .pgp-upload__event-meta { font-size: 0.875em; opacity: 0.75; }
+    .pgp-upload__event.is-selected { box-shadow: inset 3px 0 0 var(--pgp-upload-accent-value); }
+    .pgp-upload__none { margin-top: 0.5rem; opacity: 0.75; }
+
+    /* Step 2: drop zone */
+    .pgp-upload__zone {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 2rem 1rem;
+        border: 2px dashed var(--pgp-upload-border-value);
+        border-radius: var(--pgp-upload-radius, 8px);
+        background: var(--pgp-upload-bg, transparent);
+        transition: border-color 0.15s, background-color 0.15s;
+    }
+    .pgp-upload__zone.is-dragover {
+        border-color: var(--pgp-upload-accent-value);
+        background: color-mix(in srgb, var(--pgp-upload-accent-value) 8%, transparent);
+    }
+    .pgp-upload__icon { opacity: 0.6; }
+    .pgp-upload__zone-text { margin: 0.5rem 0 0; font-size: 1.125em; }
+    .pgp-upload__zone .pgp-upload__actions { justify-content: center; margin-top: 0.75rem; }
+    .pgp-upload__pick { position: relative; overflow: hidden; margin: 0; }
+    .pgp-upload__input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+    .pgp-upload__hint { margin: 0.75rem 0 0; font-size: 0.875em; opacity: 0.7; }
+
+    /* Step 2: file list */
+    .pgp-upload__summary { margin: var(--pgp-upload-gap, 1rem) 0 0.5rem; font-weight: 600; }
+    .pgp-upload__summary:empty { display: none; }
+    .pgp-upload__list { list-style: none; margin: 0; padding: 0; max-height: 26rem; overflow-y: auto; }
+    .pgp-upload__item {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 0 0.75rem;
+        align-items: center;
+        padding: 0.4rem 0;
+        border-bottom: 1px solid var(--pgp-upload-border-value);
+        font-size: 0.9em;
+    }
+    .pgp-upload__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pgp-upload__size { opacity: 0.65; font-variant-numeric: tabular-nums; }
+    .pgp-upload__status { text-align: right; font-variant-numeric: tabular-nums; }
+    .pgp-upload__total { display: block; width: 100%; height: 0.5rem; margin-bottom: var(--pgp-upload-gap, 1rem); accent-color: var(--pgp-upload-accent-value); }
+    .pgp-upload__add-more { padding-left: 0; padding-right: 0; }
+    .pgp-upload__item[data-state="skipped"] .pgp-upload__status,
+    .pgp-upload__item[data-state="warning"] .pgp-upload__status { opacity: 0.7; }
+    .pgp-upload__item[data-state="rejected"] .pgp-upload__status,
+    .pgp-upload__item[data-state="failed"] .pgp-upload__status { color: var(--color-danger, #c0392b); }
+    .pgp-upload__anyway { grid-column: 3; justify-self: end; padding: 0; }
+    .pgp-upload__next { justify-content: flex-end; }
+    .pgp-upload:not(.has-items) .pgp-upload__next { display: none; }
+
+    /* Step 3 */
+    .pgp-upload__audience,
+    .pgp-upload__public { border: 0; padding: 0; min-width: 0; }
+    .pgp-upload__audience legend,
+    .pgp-upload__public legend { border: 0; margin-bottom: 0.25rem; font-size: inherit; }
+    .pgp-upload__error { color: var(--color-danger, #c0392b); }
+    .pgp-upload.is-saving .pgp-upload__save { pointer-events: none; }
+    .pgp-upload__spinner {
+        width: 1em; height: 1em; margin-right: 0.5em; vertical-align: -0.15em;
+        border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+        animation: pgp-upload-spin 0.7s linear infinite;
+    }
+    @keyframes pgp-upload-spin { to { transform: rotate(360deg); } }
+}
+
+/* ---------------------------------------------------------------------------
+   Guards: outside the layer, because a theme's rules for bare elements (section,
+   label, p) would otherwise beat them and show every step at once. Override these
+   with a selector at least as specific, e.g. .my-page .pgp-upload__event-label { … }
+   --------------------------------------------------------------------------- */
+.pgp-upload .pgp-upload__step,
+.pgp-upload .pgp-upload__chosen { display: none; }
+.pgp-upload[data-step="event"] [data-step-panel~="event"],
+.pgp-upload[data-step="upload"] [data-step-panel~="upload"],
+.pgp-upload[data-step="details"] [data-step-panel~="details"],
+.pgp-upload[data-step="done"] [data-step-panel~="done"] { display: block; }
+.pgp-upload[data-step="upload"] .pgp-upload__chosen,
+.pgp-upload[data-step="details"] .pgp-upload__chosen { display: flex; flex-wrap: wrap; }
+.pgp-upload[data-step="details"] .pgp-upload__change,
+.pgp-upload.has-items .pgp-upload__change { display: none; }
+
+.pgp-upload .pgp-upload__event-label {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 0.75rem;
+    width: 100%;
+    margin: 0;
+    padding: 0.6rem 0.85rem;
+    font-weight: inherit;
+    cursor: pointer;
+}
+.pgp-upload .pgp-upload__event-label input { grid-row: span 2; align-self: center; margin: 0; position: static; }
+.pgp-upload .pgp-upload__event-name,
+.pgp-upload .pgp-upload__event-meta { grid-column: 2; }
+
+/* Step 2: the zone and per-file rows give way to one progress bar */
+.pgp-upload.is-started:not(.is-adding-more) .pgp-upload__zone,
+.pgp-upload:not(.is-started) .pgp-upload__total,
+.pgp-upload:not(.is-done) .pgp-upload__add-more,
+.pgp-upload.is-adding-more .pgp-upload__add-more,
+.pgp-upload .pgp-upload__item[data-state="waiting"],
+.pgp-upload .pgp-upload__item[data-state="uploading"],
+.pgp-upload .pgp-upload__item[data-state="added"] { display: none; }
+.pgp-upload .pgp-upload__spinner { display: inline-block; }
+.pgp-upload:not(.is-saving) .pgp-upload__spinner { display: none; }
+
+.pgp-upload .pgp-upload__hidden { display: none !important; }

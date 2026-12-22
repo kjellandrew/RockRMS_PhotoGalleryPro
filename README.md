@@ -2,7 +2,7 @@
 
 A Rock RMS plugin for an internal photo library. Staff upload full-resolution photos; a Rock job makes a thumbnail and a mid-resolution copy of each one in the background. The gallery, downloads and image links then use those copies instead of resizing a 25 MB original on every request.
 
-- Grid, Filmstrip, Events (one card per event with photos) and Deleted views, search, keyword / audience / event filters, star ratings
+- Grid, Filmstrip, Events (one card per event with photos; the cover is the photo chosen with **Use as cover of** in its details panel, or else the event's highest-rated photo) and Deleted views, search, keyword / audience / event filters, star ratings
 - Personal favorites: a heart on each photo and a Favorites filter, kept per person (Rock Following records)
 - Upload by button or drag-and-drop, many files at once; processing runs one photo at a time
 - Duplicate file names are caught before upload: the new file and the photo already in the gallery side by side, then Skip or Upload anyway
@@ -64,6 +64,7 @@ Open **Admin Tools → Installed Plugins → Photo Gallery Pro**.
 
 - **Checklist**: migrations, storage provider, container, storage test, the job, image processing (and 64-bit), the Lava Application, the gallery page and the shortcodes. Each problem links to the Rock screen that fixes it.
 - **Storage**: enter the container for both File Types, or leave it blank for the provider's default. **Test** writes, reads back and deletes a small file in each folder; **Test and save** saves only if the test passes. Photos already uploaded stay where they are.
+- **Photographers**: search for and choose the group whose active members can be credited as a photo's photographer: a security role, a serving team or any other group. Add outside photographers to Rock and to the group. Until a group is chosen, the Photographer field is hidden. Photos keep their photographer after that person leaves the group. Stored as the Rock system setting `dev_uplands.PhotoGalleryPro.PhotographersGroup`.
 - **Who can use the gallery**: tick roles for *Browse*, *Download* and *Upload and edit*. Each includes the ones before it. "All Users" and "All signed-in people" are offered too. Rock Administrators are always included. Saving replaces the rules on the gallery's Lava Application, the gallery and download pages, the Photo Gallery Pro File Type and the keyword list.
   - *Browse*: open the gallery, search, view details and previews.
   - *Download*: also the Download button (sizes, logged) and the details preview's link to the original. Stored as View on the download page.
@@ -140,6 +141,7 @@ Each picks from processed photos that aren't marked *Public: No*, aren't flagged
 | `{[ photobento count:'4' keyword:'worship' ]}` | 3, 4 or 6 photos in a bento grid; wide photos go to the wide slots; `flip:'true'` mirrors it |
 | `{[ photobanner title:'Join our team' buttontext:'See jobs' buttonlink:'/jobs' guid:'…' ]}` | A photo with `eyebrow`, `title`, `text` and a button over a dark wash; without `guid` or a filter, a plain dark card |
 | `{[ photogallery ]}` | The public gallery: bento, grid and filmstrip layouts, search by keyword or audience, a rating filter, downloads (the mid-res copy). `title`, `showtitle`, `view`, `theme` (`dark` or `light`), `download`. Put it in a full-width zone, one per page |
+| `{[ photoshare ]}` | Password-protected event galleries for guests (see *Shared event photos* below). `event`, `title`, `showtitle`, `theme`, `class` |
 
 Filters on all four (on `photogallery` they limit which photos it shows): `keyword` (names or Guids, comma-separated), `keywordmatch` (`any` or `all`), `audience`, `rating` (lowest stars). Every shortcode takes `class` for extra classes.
 
@@ -148,6 +150,28 @@ Styles come from `shortcodes.css` (classes start with `pgp-`). Restyle them from
 Both stylesheets put their rules in the cascade layer `pgp`, so any rule in your theme beats them, whatever its selector, without `!important`. The photo shortcode's size is set the same way: it writes `--pgp-ratio` and `--pgp-max` on the figure instead of an inline `aspect-ratio` and `max-width`, so a theme rule can still make a photo fill its own frame. A few rules stay outside the layer on purpose, so that a theme's rules for bare elements (`figure`, `img`, `section`, `h2`, `p`, and in the gallery `button`, `input`, `select`, `ul`, `a`) can't break them: block spacing, photos filling their frames, the banner's grid and text colours, and the gallery's controls. Override those with a selector at least as specific, for example `.my-section .pgp-block { margin-block: 0; }`.
 
 The gallery has its own `photogallery.css` and `photogallery.js` (classes start with `pgp-gallery`), with properties `--pgp-gallery-bg`, `--pgp-gallery-color`, `--pgp-gallery-muted`, `--pgp-gallery-line`, `--pgp-gallery-control`, `--pgp-gallery-tile`, `--pgp-gallery-gap`, `--pgp-gallery-radius`, `--pgp-accent`, `--pgp-accent-text` and `--pgp-scroll-offset` (room for a fixed site header). It doesn't change the page around it; to darken the whole page behind a dark gallery add `body:has(.pgp-gallery--dark) { background: … }` to your theme.
+
+### Upload page
+
+`{[ photoupload ]}` puts an upload page on any page, internal or public site. Three steps: **No event** (the primary button) or **From a special event…**, which opens a search of event occurrences from the last 90 days and the next 7 (no list until 2 letters are typed) (meant for camp or a retreat; weekly gatherings use a keyword), upload photos or whole folders (drag and drop, or **Choose photos** / **Choose a folder**), then add keywords, audience, *Show on the website* and photographer to everything just uploaded.
+
+- Only people with *Upload and edit* can use it. Anyone not signed in gets a **Sign in** button (to `loginurl`, default `/Login`, with the page as `returnurl`); signed-in people without access are told so. Rock's uploader, the Process action and the `batch` and `duplicates` endpoints check again on every request.
+- Each photo is linked to the event, and gets the `keywords` parameter's keywords, as soon as it's uploaded, so skipping step 3 loses neither. A file with the same name and size as a photo already in the gallery is skipped, with **Upload anyway**. HEIC and RAW files are refused ("export as JPEG"); other non-photo files and hidden files (`.DS_Store`) are left out.
+- Parameters: `event` (an occurrence Guid: skips step 1), `keywords` (always added), `audience` (ticked to start with, names or Guids), `public` (`yes` or `no`), `loginurl`, `galleryurl` (a link on the last step, opened in a new tab; a path is put on the internal site's Internal Application Root, a full `https://` address is used as is), `class`.
+- Controls use Rock's own classes (`btn`, `form-group`, `form-control`, `radio`, `checkbox` with `label-text`), so the site's theme styles them. `photoupload.css` lays out the rest in the `pgp` layer, with `--pgp-upload-accent`, `--pgp-upload-border`, `--pgp-upload-bg`, `--pgp-upload-radius`, `--pgp-upload-gap` and `--pgp-upload-max`; the step `data-step="event|upload|details|done"` and each file row's `data-state` are there for themes. The step switching and the event rows stay outside the layer.
+- Turn off output caching on the block that holds it: what it shows depends on who is signed in.
+
+### Shared event photos
+
+`{[ photoshare ]}` lets guests see and download an event's photos with a password, without signing in. Put it on a page of the public site.
+
+- **Share an event:** on the gallery's Events view, people with *Upload and edit* get a share button on each event card. **Share photos** turns sharing on, sets the password (**New** makes one up) and an optional last day. **Copy link** gives the shared photos page with `?event=…`; an administrator sets that page's address once on the setup page (*Shared event photos*). Shared events show a **Shared** badge. The settings are Event Item Occurrence attributes (*Share Photos*, *Photo Password*, *Share Photos Until*; migration 26), so they also show on the occurrence in Rock.
+- **What guests see:** the shared events (sharing on, a password, not past the last day, at least one photo), each with its cover. Choosing one asks for the password; the right one opens the photos in the public gallery's grid and filmstrip (no bento, search, rating filter or keyword chips). Its grid and filmstrip thumbnails keep each photo's shape: justified rows of one height that fill the width (`--pgp-gallery-row`, 220px; 120px on phones), and a strip of thumbnails of one height. Passwords don't need matching capitals. An unlock lasts 3 days, or until the password changes, sharing is turned off or the last day passes. 10 wrong tries per visitor and event lock that visitor out for 15 minutes.
+- **Which photos:** every live, processed photo linked to the event, *Public: No* included (the password is the protection). Flagged and deleted photos never show. The event's cover comes first, then the rest by date taken (else uploaded), oldest first.
+- **Downloads:** *Large* (the mid-res copy, up to 3840 px, or the original when it is that size or smaller) and *Medium* (1920 px, only when the photo is larger). Never a larger original. Each download is logged in the *Photo Gallery Pro Downloads* interaction channel as "Shared · {event} · {size}".
+- Parameters: `event` (one occurrence only), `title`, `showtitle`, `theme` (for the photos: blank or `site`, the default, takes the page's own colours with no background or padding, so it suits light and dark sites; `dark` and `light` are `{[ photogallery ]}`'s panels), `class`. Set the block's cache duration to 0.
+- Styling: `photoshare.css` shows each event as a card whose colours come from the site (Rock's `--color-interface-softest` surface, a border of the text colour, `--color-primary` on hover). It sits in the `pgp` layer, with `--pgp-share-gap`, `--pgp-share-min`, `--pgp-share-accent`, `--pgp-share-card-bg`, `--pgp-share-border`, `--pgp-share-radius`, `--pgp-share-dialog-bg` and `--pgp-share-dialog-color`; the photos use `photogallery.css`.
+- REST actions (open to guests, checked on every call): `Share/Unlock` (POST, checks the password and sets an HttpOnly cookie signed with a key kept in a Rock system setting), `Share/Photos`, `Share/Download`. `Share/Settings` (GET and POST) is for *Upload and edit*; `Setup/SharePage` (POST) for whoever may use the setup page.
 
 ## Removing the plugin
 

@@ -12,6 +12,12 @@
  * Row: [image guid, version, width, height, thumb guid, thumb version, thumb width,
  *       rating, description, keywords, audiences, download name]
  * The image is the photo's mid-res copy (or the original when it is 3840 px or less).
+ *
+ * photoshare (shortcode-share.lava, photoshare.js) reuses this for a shared event: its
+ * section has data-pg-manual (not started on load) and data-download-url, a template
+ * with {photo} (the thumbnail Guid) and {size} (large or medium); window.pgpGallery.init
+ * starts it once the photos are in data-photos. Stage download links with data-size get
+ * that size; the Medium one hides when the photo is 1920 px or smaller.
  */
 (function () {
     'use strict';
@@ -56,7 +62,7 @@
         var stageLqip = gallery.querySelector('[data-pg-stage-lqip]');
         var stageDesc = gallery.querySelector('[data-pg-desc]');
         var stageTags = gallery.querySelector('[data-pg-stage-tags]');
-        var stageDownload = gallery.querySelector('[data-pg-stage-download]');
+        var stageDownloads = gallery.querySelectorAll('[data-pg-stage-download]');
         var stepPrev = gallery.querySelector('[data-pg-step="-1"]');
         var stepNext = gallery.querySelector('[data-pg-step="1"]');
         items.appendChild(more);   // the marker sits at the end of the list (sideways in the filmstrip)
@@ -65,26 +71,39 @@
         var tagList = gallery.querySelector('[data-pg-tags]');
         var seen = {};
         all.forEach(function (p) { p.keywords.concat(p.audiences).forEach(function (n) { seen[n.toLowerCase()] = n; }); });
-        Object.keys(seen).sort().forEach(function (k) {
-            var o = document.createElement('option'); o.value = seen[k]; tagList.appendChild(o);
-        });
+        if (tagList) {
+            Object.keys(seen).sort().forEach(function (k) {
+                var o = document.createElement('option'); o.value = seen[k]; tagList.appendChild(o);
+            });
+        }
 
         /* Image URLs: the thumbnail as it is, the mid-res copy at a width */
         function thumbUrl(p, w) { return '/GetImage.ashx?guid=' + p.thumb + (w ? '&w=' + w : '') + '&v=' + p.tv; }
         function imageUrl(p, w) { return '/GetImage.ashx?guid=' + p.image + '&w=' + w + '&v=' + p.v; }
-        function downloadUrl(p) { return '/GetFile.ashx?guid=' + p.image; }
+        var downloadTemplate = gallery.getAttribute('data-download-url');
+        function downloadUrl(p, size) {
+            if (!downloadTemplate) { return '/GetFile.ashx?guid=' + p.image; }
+            return downloadTemplate.replace('{photo}', encodeURIComponent(p.thumb)).replace('{size}', size || 'large');
+        }
+        function downloadName(p, size) {
+            if (size !== 'medium') { return p.file; }
+            var dot = p.file.lastIndexOf('.');
+            return dot > 0 ? p.file.slice(0, dot) + '-medium' + p.file.slice(dot) : p.file + '-medium';
+        }
         function label(p) { return p.desc || p.keywords.concat(p.audiences).join(', ') || 'Photo'; }
 
         /* State, from the URL */
         var params = new URLSearchParams(location.search);
         var defaultView = gallery.getAttribute('data-view-default') || 'bento';
         var view = params.get('view');
-        if (['bento', 'grid', 'filmstrip'].indexOf(view) < 0) { view = defaultView; }
-        var q = params.get('q') || '';
-        var minRating = parseInt(params.get('rating'), 10) || 0;
+        /* The layouts this gallery offers (photoshare has no bento), and whether it has search */
+        var allowedViews = Array.prototype.map.call(views.querySelectorAll('[data-view]'), function (b) { return b.getAttribute('data-view'); });
+        if (allowedViews.indexOf(view) < 0) { view = defaultView; }
+        var q = qInput ? params.get('q') || '' : '';
+        var minRating = ratingSelect ? parseInt(params.get('rating'), 10) || 0 : 0;
         var list = [], sets = [], shown = 0, current = 0, io = null;   // shown: photos (grid, filmstrip) or sets (bento)
-        qInput.value = q;
-        ratingSelect.value = minRating ? String(minRating) : '';
+        if (qInput) { qInput.value = q; }
+        if (ratingSelect) { ratingSelect.value = minRating ? String(minRating) : ''; }
 
         function syncUrl() {
             var u = new URL(location.href);
@@ -156,6 +175,7 @@
         function tile(p, i, slot) {
             var fig = document.createElement('figure');
             fig.className = 'pgp-gallery__tile';
+            fig.style.setProperty('--pg-ar', p.ar.toFixed(4));   // the photo's shape, for the natural grid
             if (view === 'filmstrip' && i === current) { fig.classList.add('is-active'); }
 
             var open = document.createElement('button');
@@ -262,7 +282,7 @@
             stageImg.alt = label(p);
             stageDesc.textContent = p.desc;
             stageTags.textContent = '';
-            p.keywords.concat(p.audiences).forEach(function (n) {
+            if (qInput) p.keywords.concat(p.audiences).forEach(function (n) {
                 var li = document.createElement('li');
                 var b = document.createElement('button');
                 b.type = 'button'; b.className = 'pgp-gallery__tag'; b.textContent = n;
@@ -270,10 +290,12 @@
                 b.setAttribute('aria-label', 'Search for ' + n);
                 li.appendChild(b); stageTags.appendChild(li);
             });
-            if (stageDownload) {
-                stageDownload.href = downloadUrl(p);
-                stageDownload.setAttribute('download', p.file);
-            }
+            Array.prototype.forEach.call(stageDownloads, function (a) {
+                var size = a.getAttribute('data-size') || '';
+                a.href = downloadUrl(p, size);
+                a.setAttribute('download', downloadName(p, size));
+                a.hidden = size === 'medium' && Math.max(p.w, p.h) <= 1920;
+            });
             stepPrev.disabled = current === 0;
             stepNext.disabled = current >= list.length - 1;
             /* The next photo, fetched ahead */
@@ -316,15 +338,15 @@
 
         /* Events */
         var typing;
-        qInput.addEventListener('input', function () {
+        if (qInput) qInput.addEventListener('input', function () {
             clearTimeout(typing);
             typing = setTimeout(function () { q = qInput.value.trim(); apply(); }, 180);
         });
-        qInput.addEventListener('keydown', function (e) {
+        if (qInput) qInput.addEventListener('keydown', function (e) {
             /* Rock's page is one WebForms form: Enter would submit it */
             if (e.key === 'Enter') { e.preventDefault(); clearTimeout(typing); q = qInput.value.trim(); apply(); }
         });
-        ratingSelect.addEventListener('change', function () {
+        if (ratingSelect) ratingSelect.addEventListener('change', function () {
             minRating = parseInt(ratingSelect.value, 10) || 0; apply();
         });
         views.addEventListener('click', function (e) {
@@ -346,10 +368,15 @@
         stageTags.addEventListener('click', function (e) {
             var b = e.target.closest('[data-pg-tag]');
             if (!b) { return; }
+            if (!qInput) { return; }
             q = b.getAttribute('data-pg-tag'); qInput.value = q; apply();
         });
         gallery.querySelector('[data-pg-reset]').addEventListener('click', function () {
-            q = ''; minRating = 0; qInput.value = ''; ratingSelect.value = ''; apply(); qInput.focus();
+            q = ''; minRating = 0;
+            if (qInput) { qInput.value = ''; }
+            if (ratingSelect) { ratingSelect.value = ''; }
+            apply();
+            if (qInput) { qInput.focus(); }
         });
         /* ← / → step through the filmstrip (not while typing or choosing) */
         document.addEventListener('keydown', function (e) {
@@ -364,8 +391,10 @@
     }
 
     function start() {
-        Array.prototype.forEach.call(document.querySelectorAll('[data-pgp-gallery]'), init);
+        Array.prototype.forEach.call(document.querySelectorAll('[data-pgp-gallery]:not([data-pg-manual])'), init);
     }
+
+    window.pgpGallery = { init: init };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', start);

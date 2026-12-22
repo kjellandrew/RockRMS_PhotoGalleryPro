@@ -4,6 +4,9 @@
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Info
       POST /api/dev_uplands/PhotoGalleryPro/Setup/Storage  { Container, Save }
       POST /api/dev_uplands/PhotoGalleryPro/Setup/Roles    { Browse: [], Download: [], Upload: [] }
+      GET  /api/dev_uplands/PhotoGalleryPro/Setup/Groups?q=text
+      POST /api/dev_uplands/PhotoGalleryPro/Setup/Photographers  { Group }  (blank clears)
+      POST /api/dev_uplands/PhotoGalleryPro/Setup/SharePage      { Url }    (blank clears)
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Library
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Cleanup
       GET  /api/dev_uplands/PhotoGalleryPro/Setup/Duplicates
@@ -72,6 +75,42 @@
                 </div>
             </div>
             <div id="pgp-setup-storage-result"></div>
+        </div>
+    </div>
+
+    <div class="panel panel-block">
+        <div class="panel-heading">
+            <h1 class="panel-title"><i class="ti ti-camera"></i> Photographers</h1>
+        </div>
+        <div class="panel-body">
+            <p>
+                Choose the group whose members can be credited as a photo's photographer: a security role,
+                a serving team or any other group. Its active members are the choices in the gallery; add
+                outside photographers to Rock and to the group. Without a group, the Photographer field is hidden.
+            </p>
+            <div id="pgp-setup-photographers-current" class="pgp-setup-row"></div>
+            <div class="pgp-setup-row">
+                <input type="search" class="form-control input-sm" id="pgp-setup-group-search" placeholder="Search groups by name" autocomplete="off">
+            </div>
+            <ul class="pgp-setup-checks" id="pgp-setup-group-results"></ul>
+            <div id="pgp-setup-photographers-result"></div>
+        </div>
+    </div>
+
+    <div class="panel panel-block">
+        <div class="panel-heading">
+            <h1 class="panel-title"><i class="ti ti-share"></i> Shared event photos</h1>
+        </div>
+        <div class="panel-body">
+            <p>
+                The page that holds <code>&#123;[ photoshare ]&#125;</code>, where guests open an event's photos with its password.
+                Editors' <strong>Copy link</strong> in an event's Share dialog points here. One page serves every event.
+            </p>
+            <div class="pgp-setup-row">
+                <input type="url" class="form-control input-sm" id="pgp-setup-sharepage" placeholder="https://www.example.org/photos" autocomplete="off">
+                <button type="button" class="btn btn-primary btn-sm" id="pgp-setup-sharepage-save">Save</button>
+            </div>
+            <div id="pgp-setup-sharepage-result"></div>
         </div>
     </div>
     </div>
@@ -183,6 +222,9 @@
 .pgp-setup-storage-current { margin-bottom: 12px; }
 .pgp-setup-steps { margin: 8px 0 0; padding-left: 18px; }
 .pgp-setup-hide { display: none !important; }
+.pgp-setup-group-current { display: inline-flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.pgp-setup-group-current .pgp-setup-detail { display: inline; }
+#pgp-setup-group-results li > span { flex: 1 1 auto; }
 .pgp-setup-tabs { margin-bottom: 16px; }
 .pgp-cleanup-list li > span { flex: 1 1 auto; }
 .pgp-cleanup-count { font-weight: 700; }
@@ -246,7 +288,13 @@
         }
         return fetch(api + action, options).then(function (response) {
             if (response.status === 401 || response.status === 403) { throw new Error('You do not have access to Photo Gallery Pro setup.'); }
-            if (!response.ok) { throw new Error('The server answered ' + response.status + ' ' + response.statusText + '.'); }
+            if (!response.ok) {
+                /* A BadRequest carries the reason as { Message } */
+                return response.text().then(function (t) {
+                    var m = ''; try { m = JSON.parse(t).Message || ''; } catch (e) { }
+                    throw new Error(m || 'The server answered ' + response.status + ' ' + response.statusText + '.');
+                });
+            }
             return response.json();
         });
     }
@@ -488,6 +536,78 @@
             .then(function () { button.disabled = false; });
     });
 
+    /* ---------- Photographers group ---------- */
+
+    function groupText(g) {
+        return '<strong>' + esc(g.Name) + '</strong> <span class="pgp-setup-detail">' + esc(g.GroupType) +
+            (g.Parent ? ' · in ' + esc(g.Parent) : '') + ' · ' + g.Members + ' active member' + (g.Members === 1 ? '' : 's') + '</span>';
+    }
+
+    function renderPhotographers() {
+        var g = info && info.Photographers;
+        el('pgp-setup-photographers-current').innerHTML = g
+            ? '<span class="pgp-setup-group-current"><i class="ti ti-users"></i> ' + groupText(g) + '</span>' +
+              '<button type="button" class="btn btn-default btn-xs" data-pgp-group="">Clear</button>'
+            : '<span class="text-muted">No group chosen. The Photographer field is hidden.</span>';
+    }
+
+    function savePhotographers(guid) {
+        var out = el('pgp-setup-photographers-result');
+        out.innerHTML = '<i class="ti ti-loader-2 pgp-spin"></i> Saving…';
+        request('POST', 'Photographers', { Group: guid })
+            .then(function (g) {
+                info.Photographers = g;
+                renderPhotographers();
+                el('pgp-setup-group-search').value = '';
+                el('pgp-setup-group-results').innerHTML = '';
+                out.innerHTML = '<span class="text-success"><i class="ti ti-check"></i> Saved.</span>';
+            })
+            .catch(function (e) { out.innerHTML = '<span class="text-danger">' + esc(e.message) + '</span>'; });
+    }
+
+    var groupTimer = null, groupSeq = 0;
+    el('pgp-setup-group-search').addEventListener('input', function () {
+        var text = this.value.trim();
+        clearTimeout(groupTimer);
+        var list = el('pgp-setup-group-results');
+        if (text.length < 2) { list.innerHTML = ''; return; }
+        groupTimer = setTimeout(function () {
+            var seq = ++groupSeq;
+            request('GET', 'Groups?q=' + encodeURIComponent(text)).then(function (rows) {
+                if (seq !== groupSeq) { return; }
+                list.innerHTML = rows.length ? rows.map(function (g) {
+                    return '<li><span>' + groupText(g) + '</span>' +
+                        '<button type="button" class="btn btn-default btn-xs pgp-cleanup-action" data-pgp-group="' + esc(g.Guid) + '">Choose</button></li>';
+                }).join('') : '<li class="text-muted">No active groups match.</li>';
+            }).catch(function (e) { list.innerHTML = '<li class="text-danger">' + esc(e.message) + '</li>'; });
+        }, 250);
+    });
+
+    root.addEventListener('click', function (e) {
+        var button = e.target.closest('[data-pgp-group]');
+        if (!button || !root.contains(button)) { return; }
+        savePhotographers(button.getAttribute('data-pgp-group'));
+    });
+
+    /* ---------- Shared photos page ---------- */
+
+    function saveSharePage() {
+        var out = el('pgp-setup-sharepage-result');
+        out.innerHTML = '<i class="ti ti-loader-2 pgp-spin"></i> Saving…';
+        request('POST', 'SharePage', { Url: el('pgp-setup-sharepage').value })
+            .then(function (r) {
+                info.SharePage = r.Url;
+                el('pgp-setup-sharepage').value = r.Url;
+                out.innerHTML = '<span class="text-success"><i class="ti ti-check"></i> Saved.</span>';
+            })
+            .catch(function (e) { out.innerHTML = '<span class="text-danger">' + esc(e.message) + '</span>'; });
+    }
+
+    el('pgp-setup-sharepage-save').addEventListener('click', saveSharePage);
+    el('pgp-setup-sharepage').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); saveSharePage(); }
+    });
+
     /* ---------- Load ---------- */
 
     function load(keepMessages) {
@@ -500,6 +620,8 @@
             loadLibrary();
             renderStorage();
             renderRoles();
+            renderPhotographers();
+            el('pgp-setup-sharepage').value = r.SharePage || '';
             if (!keepMessages) { el('pgp-setup-roles-result').textContent = ''; }
         }).catch(function (e) {
             el('pgp-setup-checks').innerHTML = check('bad', 'Could not load setup', esc(e.message));

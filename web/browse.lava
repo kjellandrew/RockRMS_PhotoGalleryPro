@@ -52,11 +52,12 @@ WHERE bf.BinaryFileTypeId = @filetypeid
 {%- comment -%}
     Search: up to 5 words, every word must match. scope picks the fields:
     tags (default) = keywords + audience, keywords, audience, events (linked event names),
-    description, all (+ events, description, file name).
-    Keywords and audience match whole words ("men" never finds "women"); description and file name match anywhere.
+    description, photographer (first, nick or last name starts with the word), all (+ events, description, photographer, file name).
+    Keywords and audience match the start of a word ("ded" finds "child dedication", "men" never finds "women");
+    events, description and file name match anywhere.
 {%- endcomment -%}
 {%- assign scope = QueryString.scope | Default:'tags' -%}
-{%- assign scopeValues = 'tags,keywords,audience,events,description,all' | Split:',' -%}
+{%- assign scopeValues = 'tags,keywords,audience,events,description,photographer,all' | Split:',' -%}
 {%- unless scopeValues contains scope -%}{%- assign scope = 'tags' -%}{%- endunless -%}
 {%- assign words = q | Split:' ' -%}
 {%- assign w1 = words[0] | Default:'' -%}
@@ -107,10 +108,20 @@ WHERE bf.BinaryFileTypeId = @filetypeid
 {%- comment -%}
     ===== Events view =====
     One card per event occurrence with at least one live photo, newest occurrence first.
-    q matches the event name; the other filters don't apply here. The cover is the
-    linked photo with the highest rating (newest on a tie) that has a thumbnail.
+    q matches the event name; the other filters don't apply here. The cover is the photo
+    chosen in the details panel (purpose key PHOTO-GALLERY-PRO-EVENT-KEY) if it's still linked,
+    live and has a thumbnail; otherwise the linked photo with the highest rating (newest on a tie).
+    IsShared: guests can open it on the photoshare page (sharing on, a password, not past its end
+    date; occurrence attributes from migration 26). Editors get a Share button on each card.
 {%- endcomment -%}
-{%- sql filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' q:'x{{ q }}' offset:'{{ offset }}' take:'{{ take }}' -%}
+{%- capture pgpRights -%}{%- include '~/Plugins/dev_uplands/PhotoGalleryPro/rights.lava' -%}{%- endcapture -%}
+{%- assign canShare = false -%}{%- if pgpRights contains 'edit' -%}{%- assign canShare = true -%}{%- endif -%}
+{%- assign rockNow = 'Now' | Date:'yyyyMMddHHmmss' -%}
+{%- sql filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' q:'x{{ q }}' offset:'{{ offset }}' take:'{{ take }}' now:'{{ rockNow }}' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
+DECLARE @ShareEnabledId int = (SELECT Id FROM Attribute WHERE Guid = '8784f468-162e-4809-8e50-bc0b1e2adb14');
+DECLARE @SharePasswordId int = (SELECT Id FROM Attribute WHERE Guid = '587225c6-7070-4e94-ba4e-4a37593e9a79');
+DECLARE @ShareUntilId int = (SELECT Id FROM Attribute WHERE Guid = '746dc6b4-6e8e-454f-be92-a10b3a3658b1');
 DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
 DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
 DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE EntityTypeId = @BinaryFileEntityTypeId
@@ -138,6 +149,11 @@ WITH Ev AS (
 SELECT LOWER(CAST(ev.Guid AS varchar(36))) AS EventGuid, ev.Name,
        ISNULL(FORMAT(ev.StartsOn, 'MMM d, yyyy'), '') AS EventDate, ev.PhotoCount,
        ISNULL(cover.ThumbGuid, '') AS ThumbGuid, ISNULL(cover.ThumbVersion, '') AS ThumbVersion,
+       CASE WHEN EXISTS (SELECT 1 FROM AttributeValue en WHERE en.AttributeId = @ShareEnabledId AND en.EntityId = ev.Id AND en.Value IN ('True', 'true', '1'))
+             AND EXISTS (SELECT 1 FROM AttributeValue pw WHERE pw.AttributeId = @SharePasswordId AND pw.EntityId = ev.Id AND LTRIM(RTRIM(ISNULL(pw.Value, ''))) <> '')
+             AND NOT EXISTS (SELECT 1 FROM AttributeValue un WHERE un.AttributeId = @ShareUntilId AND un.EntityId = ev.Id
+                             AND CAST(TRY_CAST(NULLIF(LTRIM(RTRIM(un.Value)), '') AS datetime2) AS date) < CAST(@RockNow AS date))
+            THEN 1 ELSE 0 END AS IsShared,
        COUNT(*) OVER () AS TotalCount
 FROM Ev ev
 OUTER APPLY (
@@ -146,8 +162,11 @@ OUTER APPLY (
     INNER JOIN AttributeValue thv ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = l.FileId
     INNER JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @resizedtypeid
     LEFT JOIN AttributeValue rt ON rt.AttributeId = @RatingAttributeId AND rt.EntityId = l.FileId
+    LEFT JOIN RelatedEntity k ON k.SourceEntityTypeId = @BinaryFileEntityTypeId AND k.SourceEntityId = l.FileId
+        AND k.TargetEntityTypeId = @OccurrenceEntityTypeId AND k.TargetEntityId = ev.Id
+        AND k.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT-KEY'
     WHERE l.OccurrenceId = ev.Id
-    ORDER BY TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) DESC, l.CreatedDateTime DESC
+    ORDER BY CASE WHEN k.Id IS NULL THEN 1 ELSE 0 END, TRY_CAST(NULLIF(rt.Value, '') AS decimal(9, 2)) DESC, l.CreatedDateTime DESC
 ) cover
 ORDER BY ev.StartsOn DESC, ev.Name
 OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
@@ -164,6 +183,7 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
 {%- else -%}
 {%- for row in results limit:pageSize -%}
 {%- assign photoCount = row.PhotoCount | AsInteger -%}
+<div class="pgp-event-card-wrap">
 <button type="button" class="pgp-event-card" data-event-guid="{{ row.EventGuid }}" data-event-label="{{ row.Name | Escape }}{% if row.EventDate != '' %} · {{ row.EventDate }}{% endif %}" title="Show the photos from {{ row.Name | Escape }}">
     <span class="pgp-event-card-media">
         {%- if row.ThumbGuid != '' -%}<img src="/GetImage.ashx?guid={{ row.ThumbGuid }}&v={{ row.ThumbVersion }}" alt="" loading="lazy">
@@ -173,7 +193,12 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
         <span class="pgp-event-card-name">{{ row.Name | Escape }}</span>
         <span class="pgp-event-card-meta">{% if row.EventDate != '' %}{{ row.EventDate }} · {% endif %}{{ photoCount }} {% if photoCount == 1 %}photo{% else %}photos{% endif %}</span>
     </span>
+    {%- if row.IsShared == 1 -%}<span class="pgp-event-shared" title="Guests can see these photos with the password"><i class="ti ti-lock-open"></i> Shared</span>{%- endif -%}
 </button>
+{%- if canShare -%}
+<button type="button" class="pgp-share-open{% if row.IsShared == 1 %} is-shared{% endif %}" data-event-guid="{{ row.EventGuid }}" data-event-label="{{ row.Name | Escape }}{% if row.EventDate != '' %} · {{ row.EventDate }}{% endif %}" title="Share these photos with a password" aria-label="Share the photos from {{ row.Name | Escape }}"><i class="ti ti-share"></i></button>
+{%- endif -%}
+</div>
 {%- endfor -%}
 {%- if rowCount > pageSize -%}<div class="pgp-more" hx-get="^/photo-gallery-pro/browse?page={{ page | Plus:1 }}&view=events&q={{ q | EscapeDataString }}" hx-trigger="intersect once" hx-swap="outerHTML"></div>{%- endif -%}
 {%- endif -%}
@@ -194,7 +219,7 @@ SELECT [Key], Id FROM Attribute
 WHERE EntityTypeId = @BinaryFileEntityTypeId
   AND EntityTypeQualifierColumn = 'BinaryFileTypeId'
   AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10))
-  AND [Key] IN ('PgpKeywords', 'PgpAudience', 'PgpRating', 'PgpIsPublic', 'PgpThumbnail', 'PgpMidRes', 'PgpStatus', 'PgpStatusDetail', 'PgpFlagReason', 'PgpDateTaken');
+  AND [Key] IN ('PgpKeywords', 'PgpAudience', 'PgpRating', 'PgpIsPublic', 'PgpThumbnail', 'PgpMidRes', 'PgpStatus', 'PgpStatusDetail', 'PgpFlagReason', 'PgpDateTaken', 'PgpPhotographer');
 DECLARE @KeywordsAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpKeywords');
 DECLARE @AudienceAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpAudience');
 DECLARE @RatingAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpRating');
@@ -205,6 +230,7 @@ DECLARE @StatusAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatus'
 DECLARE @DetailAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpStatusDetail');
 DECLARE @FlagAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpFlagReason');
 DECLARE @DateTakenAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpDateTaken');
+DECLARE @PhotographerAttributeId int = (SELECT Id FROM @Attr WHERE [Key] = 'PgpPhotographer');
 DECLARE @OldestUsable datetime2 = DATEADD(year, -3, GETDATE());
 
 DECLARE @KeywordValue nvarchar(100) = SUBSTRING(@keyword, 2, 100);
@@ -325,12 +351,12 @@ WHERE bf.BinaryFileTypeId = @filetypeid
            (@scope IN ('tags', 'keywords', 'all') AND EXISTS (
                SELECT 1 FROM DefinedValue dv
                WHERE dv.DefinedTypeId = @keywordtypeid
-                 AND ' ' + REPLACE(dv.Value, '''', '') + ' ' LIKE '% ' + w.W + ' %'
+                 AND ' ' + REPLACE(dv.Value, '''', '') LIKE '% ' + w.W + '%'
                  AND ',' + ISNULL(kw.Value, '') + ',' LIKE '%,' + CAST(dv.Guid AS varchar(36)) + ',%'))
         OR (@scope IN ('tags', 'audience', 'all') AND EXISTS (
                SELECT 1 FROM DefinedValue dv
                WHERE dv.DefinedTypeId = @audiencetypeid
-                 AND ' ' + REPLACE(dv.Value, '''', '') + ' ' LIKE '% ' + w.W + ' %'
+                 AND ' ' + REPLACE(dv.Value, '''', '') LIKE '% ' + w.W + '%'
                  AND ',' + ISNULL(aud.Value, '') + ',' LIKE '%,' + CAST(dv.Guid AS varchar(36)) + ',%'))
         OR (@scope IN ('events', 'all') AND EXISTS (
                SELECT 1 FROM RelatedEntity re
@@ -341,6 +367,12 @@ WHERE bf.BinaryFileTypeId = @filetypeid
                  AND re.PurposeKey = 'PHOTO-GALLERY-PRO-EVENT'
                  AND REPLACE(ei.Name, '''', '') LIKE '%' + w.W + '%'))
         -- ISNULL: a blank (NULL) description must count as no match, not as unknown (which let every such photo through)
+        OR (@scope IN ('photographer', 'all') AND EXISTS (
+               SELECT 1 FROM AttributeValue phv
+               INNER JOIN PersonAlias pa ON pa.Guid = TRY_CAST(NULLIF(phv.Value, '') AS uniqueidentifier)
+               INNER JOIN Person p ON p.Id = pa.PersonId
+               WHERE phv.AttributeId = @PhotographerAttributeId AND phv.EntityId = bf.Id
+                 AND ' ' + REPLACE(ISNULL(p.NickName, '') + ' ' + ISNULL(p.FirstName, '') + ' ' + ISNULL(p.LastName, ''), '''', '') LIKE '% ' + w.W + '%'))
         OR (@scope IN ('description', 'all') AND REPLACE(ISNULL(bf.Description, ''), '''', '') LIKE '%' + w.W + '%')
         OR (@scope = 'all' AND REPLACE(ISNULL(bf.FileName, ''), '''', '') LIKE '%' + w.W + '%')))
 ORDER BY

@@ -39,6 +39,9 @@ namespace dev.uplands.PhotoGalleryPro
         public const string FlaggedByAttribute = "2560134b-4c56-4428-9f53-d2554db6b164";
         public const string FlaggedDateTimeAttribute = "122774a7-ea06-4acb-ad9b-a8e1f7f63280";
 
+        /// <summary>Photographer (Person field type): a member of the group chosen on the setup page.</summary>
+        public const string PhotographerAttribute = "a51f9718-3aaa-40b7-8827-4996abd11677";
+
         #endregion
 
         #region Attributes on Photo Gallery Resized files
@@ -86,6 +89,8 @@ namespace dev.uplands.PhotoGalleryPro
         public const string SetupInfoRestAction = "71ecc8a8-bf8d-4833-8e8b-c5c96e817c43";
         public const string SetupStorageRestAction = "bd702141-4123-4d57-9f15-9e76739d41a6";
         public const string SetupRolesRestAction = "c981838e-adc7-437b-a92f-cf980dbe337a";
+        public const string SetupGroupsRestAction = "934b6fc8-56ae-4b2e-a1e5-70b638385995";
+        public const string SetupPhotographersRestAction = "d2e5b51b-a912-40c3-ab6b-519f4589ff81";
         public const string SetupCleanupRestAction = "e5dfd38e-1d97-407a-ba88-596006a4e9ec";
         public const string SetupDuplicatesRestAction = "5128a29c-4ce9-415c-a370-7b8186a841ea";
         public const string SetupNotDuplicatesRestAction = "31c86406-25a2-439a-8fa1-3ada878d7eca";
@@ -185,6 +190,19 @@ namespace dev.uplands.PhotoGalleryPro
         /// <summary>REST action Download: logs an interaction, then hands the chosen size to GetFile/GetImage.</summary>
         public const string DownloadRestAction = "63070a0b-db4a-45a5-bfd9-7a98cc0849c2";
 
+        /// <summary>Shared event galleries (migration 26): guests unlock with the event's password.</summary>
+        public const string ShareUnlockRestAction = "e100b56c-07db-40da-96e2-2169e34477f7";
+        public const string SharePhotosRestAction = "7ae6fbf4-5552-4265-9f6a-bfb9392662c1";
+        public const string ShareDownloadRestAction = "ad123887-11b9-4fdc-9ee1-22f17783893f";
+        public const string ShareSettingsRestAction = "da6c2127-61cb-49d9-bd53-4f6d9d140d5c";
+        public const string ShareSettingsSaveRestAction = "290fc8e9-abd1-4cf7-871b-33e5beda5d35";
+        public const string SetupSharePageRestAction = "607c6567-3efd-4577-a3df-334f2483532c";
+
+        /// <summary>Event Item Occurrence attributes for sharing (migration 26).</summary>
+        public const string ShareEnabledAttribute = "8784f468-162e-4809-8e50-bc0b1e2adb14";
+        public const string SharePasswordAttribute = "587225c6-7070-4e94-ba4e-4a37593e9a79";
+        public const string ShareUntilAttribute = "746dc6b4-6e8e-454f-be92-a10b3a3658b1";
+
         /// <summary>Interaction channel "Photo Gallery Pro Downloads": one component per photo, one interaction per download.</summary>
         public const string DownloadInteractionChannel = "07ac777b-4939-4f47-8f8f-d9f4a7eb5517";
 
@@ -241,6 +259,10 @@ namespace dev.uplands.PhotoGalleryPro
 
         /// <summary>The public gallery shortcode (migration 17).</summary>
         public const string PhotoGalleryShortcode = "a1aa03a6-d32a-4439-a9f1-cfc8fb4d01e0";
+        public const string PhotoUploadShortcode = "8032b48a-d77f-4da9-8a31-fb266a83eeec";
+
+        /// <summary>The password-protected event gallery shortcode, photoshare (migration 26).</summary>
+        public const string PhotoShareShortcode = "d25b180b-59d4-4d91-b0f9-9d4786c660a2";
 
         /// <summary>Rock's HTML Content block type.</summary>
         public const string HtmlContentBlockType = "19B61D65-37E3-459F-A44F-DEF0089118A3";
@@ -269,6 +291,18 @@ namespace dev.uplands.PhotoGalleryPro
         public const string FlaggedBy = "PgpFlaggedBy";
         public const string FlaggedDateTime = "PgpFlaggedDateTime";
 
+        /// <summary>Photographer: a PersonAlias GUID (Person field type).</summary>
+        public const string Photographer = "PgpPhotographer";
+
+        /// <summary>On an Event Item Occurrence: share its photos behind a password (Boolean).</summary>
+        public const string ShareEnabled = "PgpShareEnabled";
+
+        /// <summary>On an Event Item Occurrence: the password guests type (plain text; editors give it out).</summary>
+        public const string SharePassword = "PgpSharePassword";
+
+        /// <summary>On an Event Item Occurrence: last day the photos are shared (Date; blank = no end).</summary>
+        public const string ShareUntil = "PgpShareUntil";
+
         /// <summary>On a resized file: the GUID of the original it was made from.</summary>
         public const string Source = "PgpSource";
 
@@ -286,6 +320,9 @@ namespace dev.uplands.PhotoGalleryPro
     {
         public const string EventOccurrence = "PHOTO-GALLERY-PRO-EVENT";
         public const string NotDuplicate = "PHOTO-GALLERY-PRO-NOT-DUPLICATE";
+
+        /// <summary>A photo chosen as an occurrence's cover (one row per occurrence; set from the details panel).</summary>
+        public const string EventCover = "PHOTO-GALLERY-PRO-EVENT-KEY";
     }
 
     /// <summary>

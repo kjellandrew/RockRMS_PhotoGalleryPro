@@ -1,0 +1,269 @@
+{%- comment -%}
+    PHOTO SHORTCODE (photoupload): an upload page for Photo Gallery Pro (migration 25).
+    The shortcode's markup includes this file; it needs the Sql and RockEntity commands.
+    Styles: photoupload.css. Behaviour: photoupload.js.
+
+    Three steps, one panel each (data-step on .pgp-upload says which is showing):
+      event    choose the event occurrence the photos are from, or No event
+      upload   drag and drop photos or folders, or choose them; one at a time, with progress
+      details  keywords, audience, public and photographer for everything just uploaded
+      done     how many were added; Upload more starts again
+    Who: people with Upload and edit (Edit on the Photo Gallery Pro File Type). Others are
+    asked to sign in or told they don't have access. Every request is checked again on the
+    server (Rock's uploader, the plugin's Process action, the batch and duplicates endpoints).
+
+    Parameters
+      event       Event Item Occurrence Guid: skips step 1, every photo is linked to it
+      keywords    keywords always added (comma-separated)
+      audience    audiences ticked at the start of step 3 (names or Guids, comma-separated)
+      public      yes (default) or no: the starting choice in step 3
+      loginurl    sign-in page (default /Login); the page's address goes along as returnurl
+      galleryurl  link shown when the upload is done, opened in a new tab. A path like
+                  /photo-gallery is put on the internal site (Global Attribute
+                  InternalApplicationRoot); a full https:// address is used as is.
+      class       extra classes
+
+    Theme hooks: see photoupload.css. Controls use Rock's own classes (btn, form-group,
+    form-control, radio, checkbox), so the site's theme styles them.
+{%- endcomment -%}
+{{ '/Plugins/dev_uplands/PhotoGalleryPro/photoupload.css' | AddCssLink:true }}
+{{ '/Plugins/dev_uplands/PhotoGalleryPro/photoupload.js' | AddScriptLink:true }}
+{%- assign pguLogin = loginurl | Trim | Default:'/Login' -%}
+{%- assign pguGallery = galleryurl | Trim -%}
+{%- if pguGallery != '' -%}{%- unless pguGallery contains '://' -%}
+  {%- assign pguInternalRoot = 'Global' | Attribute:'InternalApplicationRoot' | Trim | RegExReplace:'/+$','' -%}
+  {%- assign pguGalleryPath = pguGallery | RegExReplace:'^/+','' -%}
+  {%- assign pguGallery = pguInternalRoot | Append:'/' | Append:pguGalleryPath -%}
+{%- endunless -%}{%- endif -%}
+{%- assign pguClass = class | Trim -%}
+
+{%- comment -%} The Pro File Type (fixed Guid from migration 2); rights.lava needs its Id {%- endcomment -%}
+{%- sql return:'pguType' -%}
+SELECT [Id] FROM [BinaryFileType] WHERE [Guid] = '83deab58-3e98-430b-ad2a-90b8fbe0c3ff'
+{%- endsql -%}
+{%- assign fileTypeId = pguType[0].Id | Default:0 -%}
+
+{%- assign pguSignedIn = false -%}{%- if CurrentPerson -%}{%- assign pguSignedIn = true -%}{%- endif -%}
+{%- if pguSignedIn == false -%}
+<div class="pgp-upload pgp-upload--signin {{ pguClass }}" data-state="signin">
+    <p class="pgp-upload__message">Sign in to upload photos.</p>
+    <a class="btn btn-primary pgp-upload__signin" href="{{ pguLogin | Escape }}" data-login="{{ pguLogin | Escape }}">Sign in</a>
+</div>
+<script>
+(function () {
+    var link = document.querySelector('.pgp-upload__signin[data-login]');
+    if (!link) { return; }
+    var login = link.getAttribute('data-login');
+    link.href = login + (login.indexOf('?') < 0 ? '?' : '&') + 'returnurl=' + encodeURIComponent(location.pathname + location.search);
+})();
+</script>
+{%- else -%}
+{%- capture pgpRights -%}{%- include '~/Plugins/dev_uplands/PhotoGalleryPro/rights.lava' -%}{%- endcapture -%}
+{%- assign pguCanUpload = false -%}
+{%- if fileTypeId != 0 and pgpRights contains 'edit' -%}{%- assign pguCanUpload = true -%}{%- endif -%}
+{%- if pguCanUpload == false -%}
+<div class="pgp-upload pgp-upload--denied {{ pguClass }}" data-state="denied">
+    <p class="pgp-upload__message">You don't have permission to upload photos. Ask the person who manages the photo gallery for access.</p>
+</div>
+{%- else -%}
+
+{%- comment -%} Rock's current time for SQL (the database clock may be UTC); no colons for the sql tag {%- endcomment -%}
+{%- assign rockNow = 'Now' | Date:'yyyyMMddHHmmss' -%}
+{%- assign pguEventIn = event | Remove:"'" | Trim | Downcase -%}
+
+{%- comment -%}
+    Event choices: occurrences of active event items whose dates touch the last 90 days or the
+    next 7: recent first, upcoming last. A preset event (the event parameter) is looked up by itself.
+{%- endcomment -%}
+{%- sql now:'{{ rockNow }}' preset:'x{{ pguEventIn }}' return:'pguEvents' -%}
+DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
+DECLARE @PresetGuid uniqueidentifier = TRY_CAST(SUBSTRING(@preset, 2, 100) AS uniqueidentifier);
+SELECT TOP 300 LOWER(CAST(o.Guid AS varchar(36))) AS Guid,
+       CASE WHEN o.Guid = @PresetGuid THEN 1 ELSE 0 END AS IsPreset,
+       ei.Name AS Name,
+       LTRIM(RTRIM(ISNULL(c.Name, '') + CASE WHEN c.Name IS NOT NULL AND NULLIF(LTRIM(o.Location), '') IS NOT NULL THEN ' · ' ELSE '' END + ISNULL(NULLIF(LTRIM(o.Location), ''), ''))) AS Place,
+       ISNULL(FORMAT(COALESCE(s.EffectiveStartDate, o.NextStartDateTime), 'MMM d, yyyy')
+              + CASE WHEN s.EffectiveEndDate > s.EffectiveStartDate THEN ' – ' + FORMAT(s.EffectiveEndDate, 'MMM d, yyyy') ELSE '' END, '') AS Dates
+FROM EventItemOccurrence o
+INNER JOIN EventItem ei ON ei.Id = o.EventItemId
+LEFT JOIN Campus c ON c.Id = o.CampusId
+LEFT JOIN Schedule s ON s.Id = o.ScheduleId
+WHERE (@PresetGuid IS NOT NULL AND o.Guid = @PresetGuid)
+   OR (@PresetGuid IS NULL AND ei.IsActive = 1
+       AND COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= DATEADD(day, 7, @RockNow)
+       AND COALESCE(s.EffectiveEndDate, s.EffectiveStartDate, o.NextStartDateTime) >= DATEADD(day, -90, CAST(@RockNow AS date)))
+-- Started already: most recent first (a series still running counts as today, newest-started first); upcoming last, soonest first
+ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockNow THEN 0 ELSE 1 END,
+         CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockNow
+              THEN DATEDIFF(day, CASE WHEN COALESCE(s.EffectiveEndDate, s.EffectiveStartDate, o.NextStartDateTime) > @RockNow THEN @RockNow
+                                      ELSE COALESCE(s.EffectiveEndDate, s.EffectiveStartDate, o.NextStartDateTime) END, @RockNow)
+              ELSE DATEDIFF(day, @RockNow, COALESCE(s.EffectiveStartDate, o.NextStartDateTime)) END,
+         COALESCE(s.EffectiveStartDate, o.NextStartDateTime) DESC, ei.Name;
+{%- endsql -%}
+{%- assign pguPresetGuid = '' -%}
+{%- for ev in pguEvents -%}{%- if ev.IsPreset == 1 -%}{%- assign pguPresetGuid = ev.Guid -%}{%- assign pguPresetLabel = ev.Name -%}{%- if ev.Dates != '' -%}{%- assign pguPresetLabel = pguPresetLabel | Append:' · ' | Append:ev.Dates -%}{%- endif -%}{%- endif -%}{%- endfor -%}
+
+{%- comment -%} Audiences (Rock's Audience Type list); the audience parameter ticks some by name or Guid {%- endcomment -%}
+{%- assign pguAudienceIn = audience | Remove:"'" | Trim | Downcase -%}
+{%- sql preset:'x,{{ pguAudienceIn }},' return:'pguAudiences' -%}
+DECLARE @List nvarchar(max) = REPLACE(SUBSTRING(@preset, 2, 4000), ', ', ',');
+SELECT LOWER(CAST(dv.Guid AS varchar(36))) AS Guid, dv.Value,
+       CASE WHEN @List LIKE '%,' + LOWER(CAST(dv.Guid AS varchar(36))) + ',%'
+              OR @List LIKE '%,' + LOWER(REPLACE(dv.Value, '''', '')) + ',%' THEN 1 ELSE 0 END AS IsChecked
+FROM DefinedValue dv
+INNER JOIN DefinedType dt ON dt.Id = dv.DefinedTypeId AND dt.Guid = '799301a3-2026-4977-994e-45dc68502559'
+WHERE dv.IsActive = 1
+ORDER BY dv.[Order], dv.Value;
+{%- endsql -%}
+
+{%- comment -%}
+    Photographers: active members of the group chosen on the setup page, by primary alias
+    (none chosen: no field). The uploader is chosen to start with when they are one.
+{%- endcomment -%}
+{%- assign pguMe = CurrentPerson.PrimaryAlias.Guid | Downcase -%}
+{%- sql return:'pguPhotographers' -%}
+DECLARE @GroupGuid uniqueidentifier = TRY_CAST((SELECT TOP 1 DefaultValue FROM Attribute
+    WHERE EntityTypeId IS NULL AND EntityTypeQualifierColumn = 'SystemSetting'
+      AND [Key] = 'dev_uplands.PhotoGalleryPro.PhotographersGroup') AS uniqueidentifier);
+SELECT DISTINCT LOWER(CAST(pa.Guid AS varchar(36))) AS Guid,
+       ISNULL(NULLIF(p.NickName, ''), p.FirstName) + ' ' + p.LastName AS Name,
+       p.LastName, ISNULL(NULLIF(p.NickName, ''), p.FirstName) AS First
+FROM [Group] g
+INNER JOIN GroupMember gm ON gm.GroupId = g.Id AND gm.GroupMemberStatus = 1 AND gm.IsArchived = 0
+INNER JOIN Person p ON p.Id = gm.PersonId AND p.IsDeceased = 0
+INNER JOIN PersonAlias pa ON pa.Id = p.PrimaryAliasId
+WHERE g.Guid = @GroupGuid AND g.IsActive = 1 AND g.IsArchived = 0
+ORDER BY p.LastName, First;
+{%- endsql -%}
+{%- assign pguPhotographerCount = pguPhotographers | Size -%}
+{%- assign pguPublicNo = false -%}
+{%- assign pguPublicIn = public | Trim | Downcase -%}
+{%- if pguPublicIn == 'no' or pguPublicIn == 'false' -%}{%- assign pguPublicNo = true -%}{%- endif -%}
+
+<div class="pgp-upload {{ pguClass }}" id="pgp-upload" data-step="{% if pguPresetGuid != '' %}upload{% else %}event{% endif %}"
+     data-file-type="83deab58-3e98-430b-ad2a-90b8fbe0c3ff"
+     data-keywords="{{ keywords | Trim | Escape }}"
+     data-preset-event="{{ pguPresetGuid }}">
+
+    {%- comment -%} Step 1: event {%- endcomment -%}
+    <section class="pgp-upload__step pgp-upload__step--event" data-step-panel="event" aria-labelledby="pgp-upload-event-title">
+        <h3 class="pgp-upload__heading" id="pgp-upload-event-title">Which event are these photos from?</h3>
+        {%- assign pguEventCount = pguEvents | Size -%}
+        {%- comment -%} No event is the default; an event list only opens on request {%- endcomment -%}
+        <div class="pgp-upload__actions pgp-upload__event-choice">
+            <button type="button" class="btn btn-primary pgp-upload__no-event">No event</button>
+            {%- if pguEventCount > 0 -%}
+            <button type="button" class="btn btn-default pgp-upload__pick-event" aria-expanded="false" aria-controls="pgp-upload-event-picker">From a special event&hellip;</button>
+            {%- endif -%}
+        </div>
+        {%- if pguEventCount > 0 -%}
+        <div class="pgp-upload__event-picker pgp-upload__hidden" id="pgp-upload-event-picker">
+            <p class="help-block pgp-upload__event-note">Only for a special event like camp or a retreat. Photos from a weekly gathering don't need an event: go back, choose <strong>No event</strong> and add a keyword on the details step.</p>
+            <div class="form-group pgp-upload__event-search">
+                <label class="sr-only" for="pgp-upload-event-filter">Search events</label>
+                <input type="search" class="form-control" id="pgp-upload-event-filter" placeholder="Type part of the event's name" autocomplete="off" aria-describedby="pgp-upload-event-help">
+                <span class="help-block" id="pgp-upload-event-help">Events from the last 90 days and the next week.</span>
+            </div>
+            <ul class="pgp-upload__events pgp-upload__hidden" role="radiogroup" aria-labelledby="pgp-upload-event-title">
+                {%- for ev in pguEvents -%}
+                <li class="pgp-upload__event">
+                    <label class="pgp-upload__event-label">
+                        <input type="radio" name="pgp-upload-event" value="{{ ev.Guid }}" data-name="{{ ev.Name | Escape }}{% if ev.Dates != '' %} · {{ ev.Dates }}{% endif %}">
+                        <span class="pgp-upload__event-name">{{ ev.Name | Escape }}</span>
+                        <span class="pgp-upload__event-meta">{{ ev.Dates }}{% if ev.Place != '' %}{% if ev.Dates != '' %} · {% endif %}{{ ev.Place | Escape }}{% endif %}</span>
+                    </label>
+                </li>
+                {%- endfor -%}
+            </ul>
+            <p class="pgp-upload__none pgp-upload__hidden">No events match.</p>
+            <div class="pgp-upload__actions">
+                <button type="button" class="btn btn-primary pgp-upload__continue" disabled>Continue</button>
+                <button type="button" class="btn btn-link pgp-upload__event-back">Back</button>
+            </div>
+        </div>
+        {%- else -%}
+        <p class="help-block pgp-upload__event-note">There are no events from the last 90 days or the next week to choose from.</p>
+        {%- endif -%}
+    </section>
+
+    {%- comment -%} The chosen event, shown above steps 2 and 3 {%- endcomment -%}
+    <p class="pgp-upload__chosen" data-step-panel="upload details">
+        <span class="pgp-upload__chosen-label">Event:</span>
+        <strong class="pgp-upload__chosen-name">{% if pguPresetGuid != '' %}{{ pguPresetLabel | Escape }}{% endif %}</strong>
+        {%- if pguPresetGuid == '' -%}<button type="button" class="btn btn-link btn-xs pgp-upload__change">Change</button>{%- endif -%}
+    </p>
+
+    {%- comment -%} Step 2: upload {%- endcomment -%}
+    <section class="pgp-upload__step pgp-upload__step--upload" data-step-panel="upload" aria-label="Upload photos">
+        <div class="pgp-upload__zone" tabindex="-1">
+            <svg class="pgp-upload__icon" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true" focusable="false"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <p class="pgp-upload__zone-text">Drag photos or folders here</p>
+            <div class="pgp-upload__actions">
+                <label class="btn btn-default pgp-upload__pick">Choose photos<input type="file" class="pgp-upload__input" accept="image/*" multiple></label>
+                <label class="btn btn-default pgp-upload__pick pgp-upload__pick--folder">Choose a folder<input type="file" class="pgp-upload__input" webkitdirectory multiple></label>
+            </div>
+            <p class="pgp-upload__hint">JPEG, PNG, GIF, TIFF, BMP or WebP. Export HEIC and RAW photos as JPEG first.</p>
+        </div>
+        <p class="pgp-upload__summary" role="status" aria-live="polite"></p>
+        <progress class="pgp-upload__total" max="100" value="0" aria-label="Upload progress"></progress>
+        {%- comment -%} Only files that need a word (skipped, not accepted, failed) are listed {%- endcomment -%}
+        <ul class="pgp-upload__list"></ul>
+        <button type="button" class="btn btn-link pgp-upload__add-more">Add more photos</button>
+        <div class="pgp-upload__actions pgp-upload__next">
+            <button type="button" class="btn btn-primary pgp-upload__to-details" disabled>Continue to details</button>
+        </div>
+    </section>
+
+    {%- comment -%} Step 3: details for everything uploaded in this round {%- endcomment -%}
+    <section class="pgp-upload__step pgp-upload__step--details" data-step-panel="details" aria-labelledby="pgp-upload-details-title">
+        <h3 class="pgp-upload__heading" id="pgp-upload-details-title">Details for these <span class="pgp-upload__count">0</span> photos</h3>
+        <p class="pgp-upload__message">Added to every photo from this upload. Anything already read from the photos' own information is kept.</p>
+        <div class="form-group">
+            <label class="control-label" for="pgp-upload-keywords">Keywords</label>
+            <input type="text" class="form-control" id="pgp-upload-keywords" placeholder="worship, students" autocomplete="off">
+            <span class="help-block">Separate keywords with commas.</span>
+        </div>
+        {%- assign pguAudienceCount = pguAudiences | Size -%}
+        {%- if pguAudienceCount > 0 -%}
+        <fieldset class="form-group pgp-upload__audience">
+            <legend class="control-label">Audience</legend>
+            {%- for dv in pguAudiences -%}
+            <div class="checkbox"><label><input type="checkbox" name="pgp-upload-audience" value="{{ dv.Guid }}"{% if dv.IsChecked == 1 %} checked{% endif %}><span class="label-text">{{ dv.Value | Escape }}</span></label></div>
+            {%- endfor -%}
+        </fieldset>
+        {%- endif -%}
+        <fieldset class="form-group pgp-upload__public">
+            <legend class="control-label">Show on the website</legend>
+            <div class="radio"><label><input type="radio" name="pgp-upload-public" value="True"{% unless pguPublicNo %} checked{% endunless %}><span class="label-text">Yes</span></label></div>
+            <div class="radio"><label><input type="radio" name="pgp-upload-public" value="False"{% if pguPublicNo %} checked{% endif %}><span class="label-text">No, internal use only</span></label></div>
+        </fieldset>
+        {%- if pguPhotographerCount > 0 -%}
+        <div class="form-group">
+            <label class="control-label" for="pgp-upload-photographer">Photographer</label>
+            <select class="form-control" id="pgp-upload-photographer">
+                <option value="">Not set</option>
+                {%- for ph in pguPhotographers -%}
+                <option value="{{ ph.Guid }}"{% if ph.Guid == pguMe %} selected{% endif %}>{{ ph.Name | Escape }}</option>
+                {%- endfor -%}
+            </select>
+        </div>
+        {%- endif -%}
+        <p class="pgp-upload__error pgp-upload__hidden" role="alert"></p>
+        <div class="pgp-upload__actions">
+            <button type="button" class="btn btn-primary pgp-upload__save"><span class="pgp-upload__spinner" aria-hidden="true"></span><span class="pgp-upload__save-text">Save details</span></button>
+            <button type="button" class="btn btn-default pgp-upload__skip">Skip</button>
+        </div>
+    </section>
+
+    {%- comment -%} Done {%- endcomment -%}
+    <section class="pgp-upload__step pgp-upload__step--done" data-step-panel="done" aria-live="polite">
+        <h3 class="pgp-upload__heading pgp-upload__done-title"></h3>
+        <p class="pgp-upload__message">They'll be ready in the gallery within a few minutes.</p>
+        <div class="pgp-upload__actions">
+            <button type="button" class="btn btn-primary pgp-upload__again">Upload more</button>
+            {%- if pguGallery != '' -%}<a class="btn btn-default pgp-upload__gallery" href="{{ pguGallery | Escape }}" target="_blank" rel="noopener">Open the gallery</a>{%- endif -%}
+        </div>
+    </section>
+</div>
+{%- endif -%}
+{%- endif -%}

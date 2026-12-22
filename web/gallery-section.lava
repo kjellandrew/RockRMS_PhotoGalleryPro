@@ -1,0 +1,95 @@
+{%- comment -%}
+    The public gallery's markup (photogallery.js runs it), shared by photogallery
+    (shortcode-gallery.lava) and photoshare (shortcode-share.lava). Uses the caller's
+    variables: pgTheme, pgClass, pgView, pgDownload, photoJson, photoCount, pgShowTitle,
+    pgTitle, pgId; photoshare also sets pgManual (started by photoshare.js once the
+    photos are in), pgDownloadUrl (a template with {photo} and {size}), pgShareSizes
+    (Large and Medium buttons on the stage instead of one Download) and pgSimple (no
+    search, rating filter, keyword chips or bento layout: grid and filmstrip only, and
+    the grid keeps each photo's shape: class pgp-gallery--natural).
+{%- endcomment -%}
+<section class="pgp-gallery pgp-gallery--{{ pgTheme }}{% if pgSimple %} pgp-gallery--natural{% endif %}{% if pgClass != '' %} {{ pgClass | Escape }}{% endif %}" data-pgp-gallery data-view-default="{{ pgView }}" data-download="{% if pgDownload %}true{% else %}false{% endif %}"{% if pgManual %} data-pg-manual{% endif %}{% if pgDownloadUrl and pgDownloadUrl != empty %} data-download-url="{{ pgDownloadUrl | Escape }}"{% endif %} data-photos="{{ photoJson | Escape }}"{% if pgShowTitle %} aria-labelledby="{{ pgId }}-title"{% else %} aria-label="{{ pgTitle | Escape }}"{% endif %}>
+  <div class="pgp-gallery__head">
+    <div class="pgp-gallery__intro">
+      {%- if pgShowTitle %}
+      <h2 class="pgp-gallery__title" id="{{ pgId }}-title">{{ pgTitle | Escape }}</h2>
+      {%- endif %}
+      <p class="pgp-gallery__count" data-pg-count aria-live="polite">{{ photoCount | Format:'#,##0' }} photos</p>
+    </div>
+    <div class="pgp-gallery__tools">
+      {%- unless pgSimple %}
+      <div class="pgp-gallery__search" role="search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <label class="pgp-gallery__sr" for="{{ pgId }}-q">Search by keyword or audience</label>
+        <input type="search" id="{{ pgId }}-q" list="{{ pgId }}-tags" placeholder="Keyword or audience" autocomplete="off" enterkeyhint="search" data-pg-q>
+        <datalist id="{{ pgId }}-tags" data-pg-tags></datalist>
+      </div>
+      <div class="pgp-gallery__rating">
+        <label class="pgp-gallery__sr" for="{{ pgId }}-rating">Rating</label>
+        <select id="{{ pgId }}-rating" data-pg-rating>
+          <option value="">Any rating</option>
+          <option value="5">5 stars</option>
+          <option value="4">4 stars &amp; up</option>
+          <option value="3">3 stars &amp; up</option>
+          <option value="2">2 stars &amp; up</option>
+          <option value="1">1 star &amp; up</option>
+        </select>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </div>
+      {%- endunless %}
+      <div class="pgp-gallery__views{% if pgSimple %} pgp-gallery__views--two{% endif %}" role="group" aria-label="Layout" data-pg-views data-active="{{ pgView }}">
+        {%- unless pgSimple %}
+        <button type="button" class="pgp-gallery__view" data-view="bento" aria-pressed="false">Bento</button>
+        {%- endunless %}
+        <button type="button" class="pgp-gallery__view" data-view="grid" aria-pressed="false">Grid</button>
+        <button type="button" class="pgp-gallery__view" data-view="filmstrip" aria-pressed="false">Filmstrip</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="pgp-gallery__body" data-pg-body data-view="{{ pgView }}">
+    <div class="pgp-gallery__stage" data-pg-stage hidden>
+      <div class="pgp-gallery__frame">
+        <img class="pgp-gallery__lqip" alt="" aria-hidden="true" data-pg-stage-lqip>
+        <img class="pgp-gallery__img" alt="" decoding="async" data-pg-stage-img>
+        <button type="button" class="pgp-gallery__step pgp-gallery__step--prev" data-pg-step="-1" aria-label="Previous photo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button type="button" class="pgp-gallery__step pgp-gallery__step--next" data-pg-step="1" aria-label="Next photo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="pgp-gallery__caption">
+        <div class="pgp-gallery__caption-text">
+          <p class="pgp-gallery__desc" data-pg-desc></p>
+          <ul class="pgp-gallery__tags" data-pg-stage-tags aria-label="Keywords and audiences"></ul>
+        </div>
+        {%- if pgDownload and pgShareSizes %}
+        <div class="pgp-gallery__stage-downloads">
+          <a class="btn btn-primary btn-sm pgp-gallery__stage-download" href="#" download data-pg-stage-download data-size="large" title="Large: up to 3840 px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            Large
+          </a>
+          <a class="btn btn-default btn-sm pgp-gallery__stage-download pgp-gallery__stage-download--medium" href="#" download data-pg-stage-download data-size="medium" title="Medium: 1920 px">
+            Medium
+          </a>
+        </div>
+        {%- elsif pgDownload %}
+        <a class="btn btn-primary btn-sm pgp-gallery__stage-download" href="#" download data-pg-stage-download>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Download
+        </a>
+        {%- endif %}
+      </div>
+    </div>
+
+    <div class="pgp-gallery__items" data-pg-items></div>
+    <div class="pgp-gallery__more" data-pg-more hidden><span></span><span></span><span></span></div>
+
+    <div class="pgp-gallery__empty" data-pg-empty hidden>
+      <p>No photos match.</p>
+      <button type="button" class="btn btn-default btn-sm pgp-gallery__reset" data-pg-reset>Show all photos</button>
+    </div>
+    <noscript><p class="pgp-gallery__empty">The gallery needs JavaScript turned on.</p></noscript>
+  </div>
+</section>
