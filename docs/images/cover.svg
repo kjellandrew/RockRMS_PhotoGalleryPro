@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b1e25"/>
+      <stop offset="1" stop-color="#0f1115"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.5" r="0.55">
+      <stop offset="0" stop-color="#5d9a66" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#5d9a66" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a7f52"/>
+      <stop offset="1" stop-color="#316138"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <rect width="1600" height="900" fill="url(#glow)"/>
+
+  <!-- mark: three fanned photo cards -->
+  <g transform="translate(470 450)">
+    <rect x="-150" y="-150" width="300" height="300" rx="36" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="14" transform="rotate(-16) translate(-38 6)"/>
+    <rect x="-150" y="-150" width="300" height="300" rx="36" fill="none" stroke="#ffffff" stroke-opacity="0.38" stroke-width="14" transform="rotate(-7) translate(-16 2)"/>
+    <g transform="rotate(4) translate(14 0)">
+      <rect x="-150" y="-150" width="300" height="300" rx="36" fill="url(#card)"/>
+      <circle cx="58" cy="-62" r="30" fill="#ffffff"/>
+      <path d="M -150 92 L -58 -14 L 8 60 L 52 16 L 150 112 L 150 114 A 36 36 0 0 1 114 150 L -114 150 A 36 36 0 0 1 -150 114 Z" fill="#ffffff"/>
+    </g>
+  </g>
+
+  <!-- wordmark -->
+  <g font-family="Avenir Next, Helvetica Neue, Helvetica, Arial, sans-serif" fill="#ffffff">
+    <text x="760" y="420" font-size="118" font-weight="700" letter-spacing="-2">Photo</text>
+    <text x="760" y="540" font-size="118" font-weight="700" letter-spacing="-2">Gallery</text>
+    <rect x="1186" y="455" width="176" height="96" rx="20" fill="#316138"/>
+    <text x="1274" y="527" font-size="66" font-weight="800" letter-spacing="4" text-anchor="middle" fill="#ffffff">PRO</text>
+    <text x="764" y="612" font-size="34" font-weight="500" fill="#ffffff" fill-opacity="0.6" letter-spacing="1">Find, share and use your photos</text>
+  </g>
+</svg>

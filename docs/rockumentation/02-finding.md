@@ -3,7 +3,7 @@ Open [Photo Gallery Pro](https://rock.vrl.church/photo-gallery). The newest phot
 
 ### Search
 
-Type a word in the search box. The menu on its left chooses what to search:
+Type a word in the search box. It matches the start of words, so *child ded* finds *child dedication*. The menu on its left chooses what to search:
 
 | Search in | Finds photos by |
 |---|---|
@@ -28,10 +28,12 @@ The four buttons to the left of **Upload** switch views:
 
 - **Grid**: tiles, with each photo's real shape (portrait or landscape).
 - **Filmstrip**: one large photo at a time, with a strip of thumbnails underneath. Click a thumbnail, or use the **←** and **→** arrow keys, to move through the photos. [Open the filmstrip](https://rock.vrl.church/photo-gallery?view=filmstrip).
-- **Events**: one card per event that has photos. Click a card to see that event's photos; click the **×** on the event's name in the toolbar to go back to all photos. [Open events](https://rock.vrl.church/photo-gallery?view=events).
+- **Events**: one card per event that has photos, showing the event's cover photo, date and photo count. A **Shared** badge means guests can see the photos (see [Sharing an event's photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/sharing-an-events-photos)). Click a card to see that event's photos; click the **×** on the event's name in the toolbar to go back to all photos. [Open events](https://rock.vrl.church/photo-gallery?view=events).
 - **Deleted**: for people who upload and edit (see [Deleting and recovering photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/deleting-and-recovering-photos)).
 
 ![The filmstrip view: one large photo with the thumbnail strip below]({{img:filmstrip}})
+
+![The Events view: one card per event, with its cover photo]({{img:events-view}})
 
 ### Favorites
 

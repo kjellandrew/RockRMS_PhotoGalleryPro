@@ -15,7 +15,7 @@ What you see depends on your access:
 |---|---|
 | **Browse** | Search, look at photos and their details, mark favorites, flag a photo that shouldn't be used |
 | **Download** | Everything above, plus download a photo in the size you need |
-| **Upload and edit** | Everything above, plus add photos, edit their details, rate, delete and recover them, and copy a photo's link for a web page |
+| **Upload and edit** | Everything above, plus add photos, edit their details, rate, delete and recover them, share an event's photos with guests, and copy a photo's link for a web page |
 
 If you need more access, ask your Rock administrator.
 
@@ -30,8 +30,9 @@ For everyone:
 
 For people who upload and edit:
 
-- [Uploading photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/uploading-photos)
+- [Uploading photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/uploading-photos): in the gallery, or on the upload page
 - [Editing photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/editing-photos): one at a time or many at once
+- [Sharing an event's photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/sharing-an-events-photos): a password-protected page for guests
 - [Deleting and recovering photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/deleting-and-recovering-photos)
 - [Using photos on web pages](https://rock.vrl.church/rockumentation/photo-gallery-pro/using-photos-on-web-pages)
 

@@ -6,8 +6,9 @@ Click a photo to open its details on the right. The photo you're looking at gets
 ### What's in the panel
 
 - **The photo** at the top. If you can download, click it to open the full-size original in a new tab.
-- **View details**: click it to see the original's size and file size, when it was uploaded, and the sizes the gallery made from it.
-- **Rating**, **Description**, **Date taken**, **Events**, **Keywords** and **Audience**: what's known about the photo. Only people who upload and edit can change these.
+- **View details**: click it to see the original's size and file size, when it was uploaded and by whom, and the sizes the gallery made from it.
+- **Rating**, **Description**, **Date taken**, **Photographer**, **Events**, **Keywords** and **Audience**: what's known about the photo. Only people who upload and edit can change these. (**Photographer** only appears once an administrator has chosen the group of photographers.)
+- **Cover of**: shown when the photo is the cover of an event, the picture on that event's card.
 - **Public**: *No* means the photo stays in the gallery but isn't used on the website.
 
 ### The buttons at the top

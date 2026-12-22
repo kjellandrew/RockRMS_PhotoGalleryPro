@@ -3,7 +3,17 @@ This chapter is for Rock administrators. Open the setup page: [Photo Gallery Pro
 
 ### Setup
 
-A checklist that shows whether everything the gallery needs is in place, with a link to fix each problem. **Library status** at the top shows how many photos there are, how many are ready for pages, recent uploads and how much space they use.
+**Library status** at the top shows how many photos there are, how many are ready for pages, recent uploads and how much space they use. Below it, a checklist shows whether everything the gallery needs is in place, with a link to fix each problem.
+
+![Library status and the checklist]({{img:setup-status}})
+
+Further down the Setup tab:
+
+- **Storage**: the Azure container the photos are kept in.
+- **Photographers**: the group whose members can be credited as a photo's photographer. It can be a security role, a serving team or any other group; add outside photographers to Rock and to the group. Without a group, the Photographer field is hidden.
+- **Shared event photos**: the address of the web page that holds the shared photos (the page with the photoshare shortcode). The **Copy link** in each event's Share dialog points here, and one page serves every event. Give the full address, starting with https://.
+
+![The Photographers and Shared event photos settings]({{img:setup-photographers-share}})
 
 ### Cleanup
 

@@ -10,7 +10,9 @@ Open the photo's details, change what you need, and click **Save** (the button a
 - **Rating**: click a star. Ratings save straight away, without Save. Click **⊘** to clear the rating.
 - **Description**: a sentence about what's in the photo. It's also used as the photo's alt text on web pages, so describe what a person who can't see it would need to know.
 - **Date taken**: fill this in if it's missing, so the gallery knows how old the photo is.
-- **Events**: the calendar event the photo was taken at. Start typing the event's name and pick it from the list.
+- **Photographer**: who took the photo. Pick a name from the list. (It's there once an administrator has chosen the group of photographers.)
+- **Events**: the calendar event the photo was taken at. Start typing the event's name and pick it from the list. Use this only for special events, not weekly gatherings: a keyword does that job better.
+- **Use as cover of**: makes this photo the picture on the event's card in the Events view and on the shared photos page.
 - **Keywords**: words people will search for. Pick from the list, or type a new keyword and press Enter. Keywords are always lowercase.
 - **Audience**: who the photo is for, like *Students* or *Adults*.
 - **Public**: choose *No* to keep a photo in the gallery but off the website (for example a photo for internal slides only).
@@ -25,7 +27,7 @@ At the bottom of the panel:
 1. Point at a photo and click the **circle** in its corner to select it. Hold **Shift** and click another photo to select everything in between, or click **Select all**.
 2. The panel on the right shows how many photos are selected.
 3. Choose **Add** or **Remove**, then pick the events, keywords or audience to add to (or remove from) every selected photo. Anything you leave empty stays as it is.
-4. Set **Public** to *Yes* or *No*, or leave it at *No change*.
+4. Set **Public** to *Yes* or *No*, and pick a **Photographer**, or leave them at *No change*.
 5. Click **Apply to … photos**.
 
 ![Editing three selected photos at once]({{img:bulk-edit}})
