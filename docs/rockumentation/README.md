@@ -17,7 +17,7 @@ Production images (2026-12-22), BinaryFile Guids:
   download-dialog            59bc8fab-55db-4b4f-8d3b-d5ea574b313e
   flag-dialog                8f602909-8591-4879-8d3e-30577165384d
   bulk-edit                  d14ba580-1c9c-41ee-a966-c86459771271
-  share-dialog               d9013b78-c5ad-4f08-b569-20959605b999
+  share-dialog               e4376920-b071-43df-a03e-07a3cb300098
   upload-step1               11afbec4-d070-4935-bdb8-183598326c69
   upload-step2               919df8aa-dda6-4b50-bd15-27cdfff4db09
   setup-status               4cf73f89-3925-47c0-b0e6-eb07ae730b97
@@ -27,5 +27,5 @@ Production images (2026-12-22), BinaryFile Guids:
   shortcode-bento            1e858b53-9278-4140-a87c-ffaa20a4f2f1   (from new.vrl.church/ministries/adults)
   (share_guest.apng a3841a03-09f0-4d36-9f49-a66ca206d48e is an unused duplicate upload.)
 
-PDF: docs/Photo-Gallery-Pro-Guide.pdf, built by docs/build-pdf.py, uploaded 2026-12-22 as BinaryFile 1405ac00-abcc-4d40-b71d-394de8eefbd9 and linked on the Overview.
+PDF: docs/Photo-Gallery-Pro-Guide.pdf, built by docs/build-pdf.py, uploaded 2026-12-22 as BinaryFile f1678b84-493a-42dd-83a7-9e84c419a2ff (replaces 1405ac00-…) and linked on the Overview.
 After changing the docs: rebuild, upload the new PDF in the Overview editor, and update the link (and its version) there and in 01-overview.md.

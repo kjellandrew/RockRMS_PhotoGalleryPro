@@ -197,11 +197,16 @@ namespace dev.uplands.PhotoGalleryPro
         public const string ShareSettingsRestAction = "da6c2127-61cb-49d9-bd53-4f6d9d140d5c";
         public const string ShareSettingsSaveRestAction = "290fc8e9-abd1-4cf7-871b-33e5beda5d35";
         public const string SetupSharePageRestAction = "607c6567-3efd-4577-a3df-334f2483532c";
+        public const string ReplaceRestAction = "be9bfa4a-0890-4146-9afb-1cdb22837f5a";
+        public const string ReplaceUndoRestAction = "a9b41da6-abac-47c7-85d9-40063d6a4f28";
 
         /// <summary>Event Item Occurrence attributes for sharing (migration 26).</summary>
         public const string ShareEnabledAttribute = "8784f468-162e-4809-8e50-bc0b1e2adb14";
         public const string SharePasswordAttribute = "587225c6-7070-4e94-ba4e-4a37593e9a79";
         public const string ShareUntilAttribute = "746dc6b4-6e8e-454f-be92-a10b3a3658b1";
+
+        /// <summary>Event Item Occurrence attribute: shared but left off the photoshare list (migration 28).</summary>
+        public const string ShareUnlistedAttribute = "14be5749-9bad-4ff2-b2bc-c09037ac6afa";
 
         /// <summary>Interaction channel "Photo Gallery Pro Downloads": one component per photo, one interaction per download.</summary>
         public const string DownloadInteractionChannel = "07ac777b-4939-4f47-8f8f-d9f4a7eb5517";
@@ -294,10 +299,13 @@ namespace dev.uplands.PhotoGalleryPro
         /// <summary>Photographer: a PersonAlias GUID (Person field type).</summary>
         public const string Photographer = "PgpPhotographer";
 
-        /// <summary>On an Event Item Occurrence: share its photos behind a password (Boolean).</summary>
+        /// <summary>On an Event Item Occurrence: share its photos with guests (Boolean).</summary>
         public const string ShareEnabled = "PgpShareEnabled";
 
-        /// <summary>On an Event Item Occurrence: the password guests type (plain text; editors give it out).</summary>
+        /// <summary>On an Event Item Occurrence: hide it from the photoshare list; its link still opens it (Boolean).</summary>
+        public const string ShareUnlisted = "PgpShareUnlisted";
+
+        /// <summary>On an Event Item Occurrence: the password guests type (plain text; editors give it out). Blank: no password.</summary>
         public const string SharePassword = "PgpSharePassword";
 
         /// <summary>On an Event Item Occurrence: last day the photos are shared (Date; blank = no end).</summary>

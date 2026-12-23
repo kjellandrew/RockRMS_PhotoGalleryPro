@@ -39,6 +39,12 @@ namespace dev.uplands.PhotoGalleryPro.Processing
         /// <summary>What the metadata import did, e.g. "filled description, rating 4, 3 keywords (1 new)".</summary>
         public string Metadata { get; set; }
 
+        /// <summary>
+        /// Set by Replace: the photo's details stay as they are, so the new file's metadata is not
+        /// read. Cleared by the next Retry or Reprocess (Requeue without keepDetails).
+        /// </summary>
+        public bool KeepDetails { get; set; }
+
         public static PhotoStatusDetail Parse( string json )
         {
             if ( string.IsNullOrWhiteSpace( json ) )
@@ -316,10 +322,12 @@ ORDER BY bf.[Id]",
                 }
 
                 // Metadata first (headers only), so it is filled even if the renditions fail.
-                // A metadata problem never fails the photo.
+                // A metadata problem never fails the photo. A replaced file keeps the photo's details.
                 try
                 {
-                    detail.Metadata = MetadataApplier.Apply( binaryFileId, MetadataReader.Read( tempPath ) );
+                    detail.Metadata = detail.KeepDetails
+                        ? "kept (file replaced)"
+                        : MetadataApplier.Apply( binaryFileId, MetadataReader.Read( tempPath ) );
                 }
                 catch ( Exception metadataEx )
                 {
@@ -401,7 +409,7 @@ ORDER BY bf.[Id]",
         /// Puts a photo back in the queue with a fresh set of attempts (Retry / Reprocess).
         /// Returns false if the GUID is not a current Photo Gallery Pro file.
         /// </summary>
-        public static bool Requeue( Guid binaryFileGuid )
+        public static bool Requeue( Guid binaryFileGuid, bool keepDetails = false )
         {
             var proType = BinaryFileTypeCache.Get( new Guid( SystemGuid.ProFileType ) );
             if ( proType == null )
@@ -417,7 +425,7 @@ ORDER BY bf.[Id]",
                     return false;
                 }
 
-                var detail = new PhotoStatusDetail();
+                var detail = new PhotoStatusDetail { KeepDetails = keepDetails };
                 Rock.Attribute.Helper.SaveAttributeValue( file.Id, AttributeCache.Get( new Guid( SystemGuid.StatusDetailAttribute ) ), detail.ToJson(), rockContext );
                 Rock.Attribute.Helper.SaveAttributeValue( file.Id, AttributeCache.Get( new Guid( SystemGuid.StatusAttribute ) ), PhotoStatus.Pending, rockContext );
                 return true;
@@ -442,6 +450,15 @@ ORDER BY bf.[Id]",
         /// </summary>
         private static string DownloadToTempFile( BinaryFile original )
         {
+            return CopyToTempFile( original, ".tmp" );
+        }
+
+        /// <summary>
+        /// Copies a file from storage to TempFolder as "{guid}{suffix}" (the suffix must end in
+        /// .tmp, so CleanTempFolder removes leftovers). The caller deletes it.
+        /// </summary>
+        internal static string CopyToTempFile( BinaryFile original, string suffix )
+        {
             if ( original == null )
             {
                 throw new PhotoProcessingException( "The original was removed while it was being processed." );
@@ -449,7 +466,7 @@ ORDER BY bf.[Id]",
 
             var folder = TempFolder;
             Directory.CreateDirectory( folder );
-            var path = Path.Combine( folder, original.Guid.ToString( "N" ) + ".tmp" );
+            var path = Path.Combine( folder, original.Guid.ToString( "N" ) + suffix );
 
             using ( var source = original.ContentStream )
             {

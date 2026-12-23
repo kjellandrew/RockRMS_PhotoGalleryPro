@@ -21,11 +21,12 @@ The first release. Photo Gallery Pro replaces the old Photo Gallery, which keeps
 - Description, rating, keywords and date taken read from the photo file.
 - Smaller copies made in the background, so large originals never slow the website.
 - Editing many photos at once, deleting with Undo, and recovering deleted photos for a day.
+- Replacing a photo with a retouched or cropped version, keeping its GUID and details, with Undo for a day.
 - Photographer credit from a group you choose, and a cover photo for each event.
 
 **Sharing and the website**
 
-- Password-protected pages where guests see and download an event's photos.
+- Pages where guests see and download an event's photos, with a password or without one, and unlisted events that only their link opens.
 - Insert from Photo Gallery Pro in Rock's HTML editors, and a photo field for pages, content channels and forms.
 - Shortcodes for single photos, photo grids, banners, a public gallery, the upload page and shared event photos, styled by the site's own theme.
 

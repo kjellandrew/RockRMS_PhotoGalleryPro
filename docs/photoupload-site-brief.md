@@ -11,7 +11,8 @@ theme.
 
 1. **Event:** "Do you want to link these photos to an event?" Two buttons: **Yes, choose event**
    (primary) and **No event**. Yes opens a search of event occurrences from the
-   last 90 days and the next 7. Nothing is listed until they type 2 letters. Events are meant for camp or a retreat; weekly
+   last 90 days and the next 7 (a **Show older events** checkbox under the search widens it to
+   2 years). Nothing is listed until they type 2 letters. Events are meant for camp or a retreat; weekly
    gatherings use a keyword instead.
 2. **Upload:** they drag photos or whole folders onto the page, or use **Choose photos**
    or **Choose a folder**. Once files start uploading, the drop zone is replaced by

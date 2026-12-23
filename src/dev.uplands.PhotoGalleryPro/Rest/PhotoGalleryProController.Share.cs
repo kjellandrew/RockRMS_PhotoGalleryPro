@@ -20,8 +20,10 @@ using Rock.Web.Cache;
 namespace dev.uplands.PhotoGalleryPro.Rest
 {
     /// <summary>
-    /// Shared event galleries. An editor turns sharing on for an Event Item Occurrence and gives
-    /// it a password (occurrence attributes PgpShareEnabled, PgpSharePassword, PgpShareUntil).
+    /// Shared event galleries. An editor turns sharing on for an Event Item Occurrence, usually with
+    /// a password (occurrence attributes PgpShareEnabled, PgpSharePassword, PgpShareUntil,
+    /// PgpShareUnlisted). With no password the photos are open to anyone who has the link (or finds
+    /// the event on the photoshare list, unless it's unlisted).
     /// Guests type the password on the photoshare page (no sign-in); Unlock checks it and sets a
     /// signed cookie for that occurrence. Photos and Download need that cookie. The cookie lasts
     /// 3 days and is signed over the password and end date, so changing either, or turning
@@ -57,9 +59,11 @@ namespace dev.uplands.PhotoGalleryPro.Rest
             public bool Enabled;
             public string Password;
             public DateTime? Until;
+            public bool Unlisted;
 
-            public bool IsOpen => Enabled && Password.IsNotNullOrWhiteSpace()
-                && ( !Until.HasValue || RockDateTime.Today <= Until.Value.Date );
+            public bool IsOpen => Enabled && ( !Until.HasValue || RockDateTime.Today <= Until.Value.Date );
+
+            public bool HasPassword => Password.IsNotNullOrWhiteSpace();
         }
 
         public class ShareUnlockRequest
@@ -74,6 +78,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
             public bool Enabled { get; set; }
             public string Password { get; set; }
             public string Until { get; set; }
+            public bool Unlisted { get; set; }
         }
 
         public class SharePhotoRow
@@ -112,6 +117,11 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                 if ( share == null || !share.IsOpen )
                 {
                     return ShareMessage( HttpStatusCode.NotFound, "These photos aren't shared any more." );
+                }
+
+                if ( !share.HasPassword )
+                {
+                    return Request.CreateResponse( HttpStatusCode.OK, new { Name = share.Name } );
                 }
 
                 var tryKey = ClientAddress() + "|" + share.Guid.ToString( "N" );
@@ -187,7 +197,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                     return ShareMessage( HttpStatusCode.NotFound, "These photos aren't shared any more." );
                 }
 
-                if ( !IsShareUnlocked( share ) )
+                if ( share.HasPassword && !IsShareUnlocked( share ) )
                 {
                     return ShareMessage( HttpStatusCode.Unauthorized, "Type the password to see these photos." );
                 }
@@ -235,7 +245,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                     return new HttpResponseMessage( HttpStatusCode.NotFound );
                 }
 
-                if ( !IsShareUnlocked( share ) )
+                if ( share.HasPassword && !IsShareUnlocked( share ) )
                 {
                     return new HttpResponseMessage( HttpStatusCode.Unauthorized );
                 }
@@ -354,9 +364,9 @@ namespace dev.uplands.PhotoGalleryPro.Rest
             }
 
             var password = ( request.Password ?? string.Empty ).Trim();
-            if ( request.Enabled && password.Length < 4 )
+            if ( password.Length > 0 && password.Length < 4 )
             {
-                return BadRequest( "Give the event a password of at least 4 characters." );
+                return BadRequest( "Make the password at least 4 characters, or leave it blank for no password." );
             }
 
             DateTime? until = null;
@@ -381,6 +391,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                 occurrence.SetAttributeValue( AttributeKey.ShareEnabled, request.Enabled ? "True" : "False" );
                 occurrence.SetAttributeValue( AttributeKey.SharePassword, password );
                 occurrence.SetAttributeValue( AttributeKey.ShareUntil, until.HasValue ? until.Value.ToString( "yyyy-MM-dd" ) : string.Empty );
+                occurrence.SetAttributeValue( AttributeKey.ShareUnlisted, request.Unlisted ? "True" : "False" );
                 occurrence.SaveAttributeValues( rockContext );
 
                 return Ok( ShareSettingsReply( GetShare( rockContext, occurrenceGuid.Value ) ) );
@@ -396,6 +407,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                 share.Enabled,
                 share.Password,
                 Until = share.Until.HasValue ? share.Until.Value.ToString( "yyyy-MM-dd" ) : string.Empty,
+                share.Unlisted,
                 share.IsOpen,
                 PageUrl = SystemSettings.GetValue( SharePageSetting ) ?? string.Empty
             };
@@ -461,7 +473,8 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                 Name = occurrence.EventItem?.Name ?? "Event",
                 Enabled = occurrence.GetAttributeValue( AttributeKey.ShareEnabled ).AsBoolean(),
                 Password = occurrence.GetAttributeValue( AttributeKey.SharePassword ) ?? string.Empty,
-                Until = occurrence.GetAttributeValue( AttributeKey.ShareUntil ).AsDateTime()
+                Until = occurrence.GetAttributeValue( AttributeKey.ShareUntil ).AsDateTime(),
+                Unlisted = occurrence.GetAttributeValue( AttributeKey.ShareUnlisted ).AsBoolean()
             };
         }
 

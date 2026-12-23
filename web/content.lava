@@ -251,8 +251,9 @@
 
     {%- comment -%}
         Share an event's photos with guests (Events view, Upload and edit only): REST Share/Settings
-        reads and saves the occurrence's PgpShareEnabled, PgpSharePassword and PgpShareUntil, and the
-        address of the page with the photoshare shortcode (one for all events, for Copy link).
+        reads and saves the occurrence's PgpShareEnabled, PgpSharePassword, PgpShareUntil and
+        PgpShareUnlisted, and the address of the page with the photoshare shortcode (one for all
+        events, for Copy link). Saving with no password asks once more (Share without a password).
     {%- endcomment -%}
     <div class="modal fade rock-modal pgp-share-modal" id="pgp-share-modal" tabindex="-1" role="dialog" aria-labelledby="pgp-share-title">
         <div class="modal-dialog" role="document">
@@ -264,7 +265,7 @@
                 </div>
                 <div class="modal-body">
                     <div class="checkbox">
-                        <label><input type="checkbox" id="pgp-share-enabled"> Let guests see and download these photos with a password</label>
+                        <label><input type="checkbox" id="pgp-share-enabled"> Let guests see and download these photos</label>
                     </div>
                     <div class="form-group">
                         <label class="control-label" for="pgp-share-password">Password</label>
@@ -272,12 +273,16 @@
                             <input type="text" id="pgp-share-password" class="form-control" autocomplete="off" spellcheck="false">
                             <span class="input-group-btn"><button type="button" class="btn btn-default" id="pgp-share-generate" title="Make up a new password">New</button></span>
                         </div>
-                        <span class="help-block">At least 4 characters; guests don't need to match capitals. Changing it signs everyone out.</span>
+                        <span class="help-block">At least 4 characters; guests don't need to match capitals. Changing it signs everyone out. Leave it blank for no password.</span>
                     </div>
                     <div class="form-group">
                         <label class="control-label" for="pgp-share-until">Share until</label>
                         <input type="date" id="pgp-share-until" class="form-control">
                         <span class="help-block">Optional: the last day guests can open the photos.</span>
+                    </div>
+                    <div class="checkbox">
+                        <label><input type="checkbox" id="pgp-share-unlisted"> Unlisted: leave this event off the shared photos page</label>
+                        <span class="help-block">Only people you send the link to can open it.</span>
                     </div>
                     <div class="form-group pgp-share-link-group">
                         <label class="control-label" for="pgp-share-link">Link for this event</label>
@@ -287,6 +292,7 @@
                         </div>
                     </div>
                     <p class="help-block pgp-share-nopage is-off" id="pgp-share-nopage">There's no link yet: an administrator sets the shared photos page on the Photo Gallery Pro setup page.</p>
+                    <div class="alert alert-warning pgp-share-nopw is-off" id="pgp-share-nopw" role="alert"></div>
                     <p class="pgp-share-msg" id="pgp-share-msg" role="status"></p>
                 </div>
                 <div class="modal-footer">
@@ -462,6 +468,122 @@
             button.disabled = false;
             reportFailure({ target: grid }, error && error.message ? error.message : 'Processing could not start.');
         });
+    });
+
+    /* Replace (details panel): upload the new file as a temporary file, then REST Replace swaps
+       it in under the photo's GUID and keeps the old file as a backup for a day (Undo). */
+    var replaceApi = '/api/dev_uplands/PhotoGalleryPro/Replace';
+    function restPost(url, body) {
+        return fetch(url, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        }).then(function (r) {
+            return r.text().then(function (t) {
+                var data = {}; try { data = t ? JSON.parse(t) : {}; } catch (err) { data = { Message: t }; }
+                if (!r.ok) { throw new Error(data.Message || data.message || ('Request failed (' + r.status + ')')); }
+                return data;
+            });
+        });
+    }
+    function uploadTemporary(file, onProgress) {
+        return new Promise(function (resolve, reject) {
+            var data = new FormData();
+            data.append('file', file, file.name);
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/FileUploader.ashx?isBinaryFile=T&fileTypeGuid=' + fileTypeGuid + '&IsTemporary=true');
+            xhr.upload.onprogress = function (e) { if (e.lengthComputable && onProgress) { onProgress(e.loaded / e.total); } };
+            xhr.onload = function () {
+                var result = null;
+                try { result = JSON.parse(xhr.responseText); } catch (err) { }
+                if (xhr.status === 200 && result && result.Guid) { resolve(result.Guid); }
+                else { reject(new Error(xhr.responseText || ('Upload failed (' + xhr.status + ')'))); }
+            };
+            xhr.onerror = function () { reject(new Error('Network error. The photo wasn\u2019t changed.')); };
+            xhr.send(data);
+        });
+    }
+    /* The tile still has its old thumbnail, so it doesn't poll: watch this photo's status
+       (every 2 s, up to 2 minutes) and reload its tile and open panel once it is processed. */
+    function afterReplace(guid) {
+        var tries = 0;
+        function check() {
+            tries++;
+            fetch(browseUrl + '?status=1&guids=' + encodeURIComponent(String(guid).toLowerCase()), {
+                credentials: 'same-origin',
+                headers: { 'X-Helix-CSRF-Protection': 'true' }
+            }).then(function (response) { return response.ok ? response.text() : ''; })
+                .catch(function () { return ''; })
+                .then(function (text) {
+                    var done = /data-state="(Ready|Failed)"/.test(text);
+                    if (!done && tries < 60) { setTimeout(check, 2000); return; }
+                    refreshTile(guid);
+                    var open = detail.querySelector('.pgp-detail-panel[data-guid]');
+                    if (open && sameGuid(open.dataset.guid, guid)) { loadDetail(guid); }
+                });
+        }
+        setTimeout(check, 1500);
+    }
+    function showReplacedModal(guid, name, backup) {
+        var message = '<p><strong>' + escapeHtml(name) + '</strong> was replaced. The thumbnail and previews update in a moment.</p>' +
+            '<p>Pages that use this photo show the new version. You can undo this for about a day.</p>';
+        var undo = function () {
+            restPost(replaceApi + '/Undo', { Photo: guid, Backup: backup }).then(function () {
+                afterReplace(guid);
+                if (window.Rock && Rock.dialogs) { Rock.dialogs.alert('The previous version of ' + escapeHtml(name) + ' is back.'); }
+            }).catch(function (error) { reportFailure({ target: grid }, error.message); });
+        };
+        if (!window.bootbox) {
+            if (window.confirm(name + ' was replaced.\n\nUndo?')) { undo(); }
+            return;
+        }
+        bootbox.dialog({
+            className: 'rock-modal pgp-modal',
+            title: 'Photo replaced',
+            message: message,
+            buttons: {
+                undo: { label: '<i class="ti ti-arrow-back-up"></i> Undo', className: 'btn-default', callback: undo },
+                ok: { label: 'OK', className: 'btn-primary' }
+            }
+        });
+    }
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest('.pgp-replace');
+        if (!button || button.classList.contains('is-busy')) { return; }
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = button.dataset.mime || 'image/*';
+        input.addEventListener('change', function () {
+            var file = input.files && input.files[0];
+            if (!file) { return; }
+            var guid = button.dataset.guid;
+            var name = button.dataset.name || file.name;
+            var stateText = button.querySelector('.pgp-replace-state');
+            if (button.dataset.mime && file.type && file.type !== button.dataset.mime) {
+                reportFailure({ target: grid }, 'Choose a file of the same kind as the photo (' + button.dataset.mime.replace('image/', '').toUpperCase() + ').');
+                return;
+            }
+            button.classList.add('is-busy');
+            button.disabled = true;
+            uploadTemporary(file, function (part) { stateText.textContent = 'Uploading ' + Math.round(part * 100) + '%'; })
+                .then(function (fileGuid) {
+                    stateText.textContent = 'Replacing\u2026';
+                    return restPost(replaceApi, { Photo: guid, File: fileGuid });
+                })
+                .then(function (reply) {
+                    afterReplace(guid);
+                    showReplacedModal(guid, name, reply.Backup);
+                })
+                .catch(function (error) {
+                    reportFailure({ target: grid }, error.message || 'The photo couldn\u2019t be replaced.');
+                })
+                .then(function () {
+                    button.classList.remove('is-busy');
+                    button.disabled = false;
+                    stateText.textContent = 'Uploading\u2026';
+                });
+        });
+        input.click();
     });
 
     /* Upload */
@@ -1894,7 +2016,7 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
     /* ===== Share an event's photos (Events view) ===== */
     var shareModal = document.getElementById('pgp-share-modal');
     var shareApi = '/api/dev_uplands/PhotoGalleryPro/Share/Settings';
-    var shareEvent = null, sharePage = '';
+    var shareEvent = null, sharePage = '', shareNoPasswordOk = false;
     function shareEl(id) { return document.getElementById('pgp-share-' + id); }
     function shareLink() {
         var page = sharePage.trim();
@@ -1906,6 +2028,10 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
         shareEl('link').value = on ? shareLink() : '';
         shareModal.querySelector('.pgp-share-link-group').classList.toggle('is-off', !on || !shareLink());
         shareEl('nopage').classList.toggle('is-off', !on || !!sharePage.trim());
+        /* Any change after the no-password warning asks again */
+        shareNoPasswordOk = false;
+        shareEl('nopw').classList.add('is-off');
+        shareEl('save').textContent = 'Save';
     }
     function shareMessage(text, isError) {
         var msg = shareEl('msg');
@@ -1916,6 +2042,7 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
         shareEl('enabled').checked = !!data.Enabled;
         shareEl('password').value = data.Password || '';
         shareEl('until').value = data.Until || '';
+        shareEl('unlisted').checked = !!data.Unlisted;
         sharePage = data.PageUrl || '';
         updateShareForm();
     }
@@ -1942,7 +2069,8 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
             shareMessage('');
         }).catch(function (error) { shareMessage(error.message, true); });
     });
-    shareEl('enabled').addEventListener('change', updateShareForm);
+    ['enabled', 'unlisted'].forEach(function (id) { shareEl(id).addEventListener('change', updateShareForm); });
+    shareEl('password').addEventListener('input', updateShareForm);
     shareEl('generate').addEventListener('click', function () {
         var words = ['amber', 'birch', 'cedar', 'delta', 'ember', 'fable', 'grove', 'harbor', 'island', 'juniper', 'kindle', 'lantern', 'maple', 'north', 'orchard', 'pebble', 'quill', 'river', 'summit', 'timber', 'valley', 'willow'];
         var pick = function () { return words[Math.floor(Math.random() * words.length)]; };
@@ -1953,7 +2081,7 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
         var link = shareEl('link').value;
         if (!link) { return; }
         (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () {
-            shareMessage('Link copied. Send the password separately.');
+            shareMessage(shareEl('password').value.trim() ? 'Link copied. Send the password separately.' : 'Link copied.');
         }).catch(function () { shareEl('link').select(); shareMessage('Press Ctrl+C (⌘C) to copy.'); });
     });
     /* The page is one WebForms form: Enter must never submit it */
@@ -1962,6 +2090,17 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
     });
     shareEl('save').addEventListener('click', function () {
         var save = shareEl('save');
+        /* No password: warn once; the button becomes "Share without a password" */
+        if (shareEl('enabled').checked && !shareEl('password').value.trim() && !shareNoPasswordOk) {
+            shareEl('nopw').textContent = shareEl('unlisted').checked
+                ? 'Are you sure? With no password, anyone who has the link can see and download these photos.'
+                : 'Are you sure? With no password, anyone can see and download these photos on the shared photos page.';
+            shareEl('nopw').classList.remove('is-off');
+            save.textContent = 'Share without a password';
+            shareNoPasswordOk = true;
+            shareMessage('');
+            return;
+        }
         save.disabled = true;
         shareMessage('Saving…');
         shareFetch(shareApi, {
@@ -1970,11 +2109,14 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
                 Event: shareEvent,
                 Enabled: shareEl('enabled').checked,
                 Password: shareEl('password').value,
-                Until: shareEl('until').value
+                Until: shareEl('until').value,
+                Unlisted: shareEl('unlisted').checked
             })
         }).then(function (data) {
             fillShare(data);
-            shareMessage(data.IsOpen ? 'Saved. Guests can open these photos with the password.' : 'Saved. These photos aren\u2019t shared.');
+            shareMessage(!data.IsOpen ? 'Saved. These photos aren\u2019t shared.'
+                : (data.Unlisted ? 'Saved. Guests with the link can open these photos' : 'Saved. Guests can open these photos')
+                    + (data.Password ? ' with the password.' : ', no password needed.'));
             htmx.trigger(grid, 'pgp:refresh');
         }).catch(function (error) {
             shareMessage(error.message, true);
@@ -2208,7 +2350,8 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
 }
 .pgp-share-open:hover, .pgp-share-open:focus-visible { opacity: 1; background: rgba(0, 0, 0, .8); }
 .pgp-share-open.is-shared { background: var(--color-primary, #ee7624); }
-.pgp-share-link-group.is-off, .pgp-share-nopage.is-off { display: none; }
+.pgp-share-link-group.is-off, .pgp-share-nopage.is-off, .pgp-share-nopw.is-off { display: none !important; }
+.pgp-share-nopw { margin: 0 0 8px; }
 .pgp-share-msg { margin: 0; min-height: 1.4em; }
 
 /* Details panel: "Use as cover of" an event, one button per linked event */
@@ -2732,6 +2875,8 @@ title: 'Download ' + escapeHtml(button.dataset.name || 'photo'),
     border-top: 1px solid var(--color-interface-soft, #d9d9e3);
 }
 .pgp-delete { color: var(--color-danger-strong, #d70015); }
+.pgp-replace .pgp-replace-busy, .pgp-replace.is-busy .pgp-replace-label { display: none; }
+.pgp-replace.is-busy .pgp-replace-busy { display: inline; }
 .pgp-deleted-note { margin: 12px 0 0; font-size: 13px; }
 .pgp-delete .pgp-delete-busy { display: none; }
 .pgp-delete.is-busy .pgp-delete-label { display: none; }

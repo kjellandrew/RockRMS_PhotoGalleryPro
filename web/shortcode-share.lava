@@ -1,8 +1,9 @@
 {%- comment -%}
-    PHOTO SHORTCODE (photoshare): password-protected event galleries for guests.
+    PHOTO SHORTCODE (photoshare): event galleries for guests.
     Lists the event occurrences an editor shared (Share… on the gallery's Events view):
-    sharing on, a password, not past its end date, with at least one photo. Choosing one
-    asks for the password (REST Share/Unlock sets a signed cookie for 3 days, or until the
+    sharing on, not unlisted, not past its end date, with at least one photo. An unlisted
+    event is listed only when it's the one asked for (event parameter or ?event=guid).
+    Choosing one asks for the password, if it has one (REST Share/Unlock sets a signed cookie for 3 days, or until the
     password changes or sharing ends); then the event's photos open in the public gallery
     (gallery-section.lava, photogallery.js) with Large and Medium downloads. No sign-in.
     Photos marked Public No are included; flagged and deleted ones never are.
@@ -29,9 +30,10 @@
 {%- assign psClass = class | Trim -%}
 
 {%- comment -%} Shared occurrences (attribute Guids from migration 26), newest first, with a cover and a photo count {%- endcomment -%}
-{%- sql now:'{{ rockNow }}' only:'x{{ psOnly }}' -%}
+{%- sql now:'{{ rockNow }}' only:'x{{ psOnly }}' asked:'x{{ psAsked }}' -%}
 DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
 DECLARE @OnlyGuid uniqueidentifier = TRY_CAST(SUBSTRING(@only, 2, 100) AS uniqueidentifier);
+DECLARE @AskedGuid uniqueidentifier = TRY_CAST(SUBSTRING(@asked, 2, 100) AS uniqueidentifier);
 DECLARE @FileTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '83deab58-3e98-430b-ad2a-90b8fbe0c3ff');
 DECLARE @ResizedTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '1fb2d8d9-8015-4adc-931b-54c770b70c35');
 DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '03523789-e61d-4a53-92e6-f9d08e8f4c8e');
@@ -41,6 +43,7 @@ DECLARE @FlagAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '65a136b2-
 DECLARE @EnabledAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '8784f468-162e-4809-8e50-bc0b1e2adb14');
 DECLARE @PasswordAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '587225c6-7070-4e94-ba4e-4a37593e9a79');
 DECLARE @UntilAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '746dc6b4-6e8e-454f-be92-a10b3a3658b1');
+DECLARE @UnlistedAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '14be5749-9bad-4ff2-b2bc-c09037ac6afa');
 DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
 DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
 
@@ -72,13 +75,15 @@ WHERE re.SourceEntityTypeId = @BinaryFileEntityTypeId AND re.TargetEntityTypeId 
 SELECT LOWER(CAST(o.Guid AS varchar(36))) AS EventGuid, ei.Name,
        ISNULL(FORMAT(COALESCE(s.EffectiveStartDate, o.NextStartDateTime), 'MMM d, yyyy'), '') AS EventDate,
        (SELECT COUNT(*) FROM @Photos p WHERE p.OccurrenceId = o.Id) AS PhotoCount,
-       ISNULL(cover.ThumbGuid, '') AS ThumbGuid, ISNULL(cover.ThumbVersion, '') AS ThumbVersion
+       ISNULL(cover.ThumbGuid, '') AS ThumbGuid, ISNULL(cover.ThumbVersion, '') AS ThumbVersion,
+       CASE WHEN LTRIM(RTRIM(ISNULL(pw.Value, ''))) <> '' THEN 1 ELSE 0 END AS HasPassword
 FROM EventItemOccurrence o
 INNER JOIN EventItem ei ON ei.Id = o.EventItemId
 LEFT JOIN Schedule s ON s.Id = o.ScheduleId
 INNER JOIN AttributeValue en ON en.AttributeId = @EnabledAttributeId AND en.EntityId = o.Id AND en.Value IN ('True', 'true', '1')
-INNER JOIN AttributeValue pw ON pw.AttributeId = @PasswordAttributeId AND pw.EntityId = o.Id AND LTRIM(RTRIM(ISNULL(pw.Value, ''))) <> ''
+LEFT JOIN AttributeValue pw ON pw.AttributeId = @PasswordAttributeId AND pw.EntityId = o.Id
 LEFT JOIN AttributeValue un ON un.AttributeId = @UntilAttributeId AND un.EntityId = o.Id
+LEFT JOIN AttributeValue ul ON ul.AttributeId = @UnlistedAttributeId AND ul.EntityId = o.Id
 OUTER APPLY (
     SELECT TOP 1 LOWER(CAST(p.ThumbGuid AS varchar(36))) AS ThumbGuid, p.ThumbVersion
     FROM @Photos p WHERE p.OccurrenceId = o.Id
@@ -86,6 +91,7 @@ OUTER APPLY (
 ) cover
 WHERE (NULLIF(LTRIM(RTRIM(ISNULL(un.Value, ''))), '') IS NULL OR CAST(TRY_CAST(un.Value AS datetime2) AS date) >= CAST(@RockNow AS date))
   AND (@OnlyGuid IS NULL OR o.Guid = @OnlyGuid)
+  AND (ISNULL(ul.Value, '') NOT IN ('True', 'true', '1') OR o.Guid = @OnlyGuid OR o.Guid = @AskedGuid)
   AND EXISTS (SELECT 1 FROM @Photos p WHERE p.OccurrenceId = o.Id)
 ORDER BY COALESCE(s.EffectiveStartDate, o.NextStartDateTime) DESC, ei.Name;
 {%- endsql -%}
@@ -116,7 +122,7 @@ ORDER BY COALESCE(s.EffectiveStartDate, o.NextStartDateTime) DESC, ei.Name;
     {%- if psShowTitle %}
     <div class="pgp-share__head">
       <h2 class="pgp-share__title">{{ psTitle | Escape }}</h2>
-      {%- if psCount > 0 %}<p class="pgp-share__intro">Choose your event. You'll need the password you were given.</p>{% endif %}
+      {%- if psCount > 0 %}<p class="pgp-share__intro">Choose your event. If it asks for a password, use the one you were given.</p>{% endif %}
     </div>
     {%- endif %}
     {%- if psCount == 0 %}
@@ -126,7 +132,7 @@ ORDER BY COALESCE(s.EffectiveStartDate, o.NextStartDateTime) DESC, ei.Name;
       {%- for ev in psEvents %}
       {%- assign evCount = ev.PhotoCount | AsInteger %}
       <li>
-        <button type="button" class="pgp-share__event" data-event="{{ ev.EventGuid }}" data-name="{{ ev.Name | Escape }}" aria-haspopup="dialog">
+        <button type="button" class="pgp-share__event" data-event="{{ ev.EventGuid }}" data-name="{{ ev.Name | Escape }}"{% if ev.HasPassword == 1 %} aria-haspopup="dialog"{% endif %}>
           <span class="pgp-share__event-media">{% if ev.ThumbGuid != '' %}<img src="/GetImage.ashx?guid={{ ev.ThumbGuid }}&v={{ ev.ThumbVersion }}" alt="" loading="lazy">{% endif %}</span>
           <span class="pgp-share__event-body">
             <span class="pgp-share__event-name">{{ ev.Name | Escape }}</span>

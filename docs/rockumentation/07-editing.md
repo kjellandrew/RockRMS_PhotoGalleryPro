@@ -20,6 +20,7 @@ Open the photo's details, change what you need, and click **Save** (the button a
 At the bottom of the panel:
 
 - **Reprocess**: makes the photo's smaller copies again and fills empty fields from the file. Only needed if something looks wrong.
+- **Replace…**: puts a retouched or cropped version in place of the photo. Pick the new file; it must be the same kind (a JPEG for a JPEG, a PNG for a PNG). The photo keeps its GUID, description, keywords, rating, events and everything else, so every page that uses it shows the new version. The thumbnail and previews update a few seconds later. Changed your mind? Click **Undo** in the message that appears, any time within about a day (after that, Rock removes the previous version).
 - **Delete**: see [Deleting and recovering photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/deleting-and-recovering-photos).
 
 ### Many photos at once

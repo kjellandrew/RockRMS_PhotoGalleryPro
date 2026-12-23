@@ -61,7 +61,7 @@ Turn off output caching on the block that holds it, because what it shows depend
 
 ### Shared event photos
 
-`{[ photoshare ]}` is the page guests use to see an event's photos with a password (see [Sharing an event's photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/sharing-an-events-photos)). One page serves every event; an administrator puts its address on the setup page.
+`{[ photoshare ]}` is the page guests use to see an event's photos (see [Sharing an event's photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/sharing-an-events-photos)). One page serves every event; an administrator puts its address on the setup page.
 
 - `title` and `showtitle:'false'` change or hide the heading.
 - `theme`: leave it out to use the site's own colors, or use `dark` or `light`.

@@ -35,8 +35,8 @@ namespace dev.uplands.PhotoGalleryPro.Migrations
         internal static string ShortcodeSql()
         {
             return AddPhotoShortcodes.ShortcodeSql( SystemGuid.PhotoShareShortcode, "Photo Share (Photo Gallery Pro)", "photoshare",
-                "Password-protected event photo galleries for guests: a list of shared events, then the photos and downloads.",
-                @"<p>Lists the event occurrences whose photos are shared (set with <em>Share…</em> on the gallery's Events view). Choosing one asks for that event's password; the right one shows its photos (grid and filmstrip) with Large and Medium downloads. No sign-in. An unlock lasts 3 days, or until the password changes or sharing ends.</p>
+                "Event photo galleries for guests: a list of shared events, then the photos and downloads (with a password if the event has one).",
+                @"<p>Lists the event occurrences whose photos are shared (set with <em>Share…</em> on the gallery's Events view), except unlisted ones. Choosing one asks for that event's password, if it has one; then its photos show (grid and filmstrip) with Large and Medium downloads. No sign-in. An unlock lasts 3 days, or until the password changes or sharing ends. An unlisted event opens only from its own link (<code>?event=guid</code>) or <code>event</code>.</p>
 <pre>{[ photoshare ]}
 {[ photoshare event:'occurrence-guid' ]}</pre>
 <ul>

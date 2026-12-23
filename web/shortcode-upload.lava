@@ -72,14 +72,17 @@ SELECT [Id] FROM [BinaryFileType] WHERE [Guid] = '83deab58-3e98-430b-ad2a-90b8fb
 {%- assign pguEventIn = event | Remove:"'" | Trim | Downcase -%}
 
 {%- comment -%}
-    Event choices: occurrences of active event items whose dates touch the last 90 days or the
-    next 7: recent first, upcoming last. A preset event (the event parameter) is looked up by itself.
+    Event choices: occurrences of active event items whose dates touch the last 2 years or the
+    next 7 days: recent first, upcoming last. Ones that ended more than 90 days ago are IsOlder:
+    the search skips them unless "Show older events" is ticked (for a photographer's older albums).
+    A preset event (the event parameter) is looked up by itself.
 {%- endcomment -%}
 {%- sql now:'{{ rockNow }}' preset:'x{{ pguEventIn }}' return:'pguEvents' -%}
 DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
 DECLARE @PresetGuid uniqueidentifier = TRY_CAST(SUBSTRING(@preset, 2, 100) AS uniqueidentifier);
-SELECT TOP 300 LOWER(CAST(o.Guid AS varchar(36))) AS Guid,
+SELECT TOP 1000 LOWER(CAST(o.Guid AS varchar(36))) AS Guid,
        CASE WHEN o.Guid = @PresetGuid THEN 1 ELSE 0 END AS IsPreset,
+       CASE WHEN COALESCE(s.EffectiveEndDate, s.EffectiveStartDate, o.NextStartDateTime) < DATEADD(day, -90, CAST(@RockNow AS date)) THEN 1 ELSE 0 END AS IsOlder,
        ei.Name AS Name,
        LTRIM(RTRIM(ISNULL(c.Name, '') + CASE WHEN c.Name IS NOT NULL AND NULLIF(LTRIM(o.Location), '') IS NOT NULL THEN ' · ' ELSE '' END + ISNULL(NULLIF(LTRIM(o.Location), ''), ''))) AS Place,
        ISNULL(FORMAT(COALESCE(s.EffectiveStartDate, o.NextStartDateTime), 'MMM d, yyyy')
@@ -91,7 +94,7 @@ LEFT JOIN Schedule s ON s.Id = o.ScheduleId
 WHERE (@PresetGuid IS NOT NULL AND o.Guid = @PresetGuid)
    OR (@PresetGuid IS NULL AND ei.IsActive = 1
        AND COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= DATEADD(day, 7, @RockNow)
-       AND COALESCE(s.EffectiveEndDate, s.EffectiveStartDate, o.NextStartDateTime) >= DATEADD(day, -90, CAST(@RockNow AS date)))
+       AND COALESCE(s.EffectiveEndDate, s.EffectiveStartDate, o.NextStartDateTime) >= DATEADD(day, -730, CAST(@RockNow AS date)))
 -- Started already: most recent first (a series still running counts as today, newest-started first); upcoming last, soonest first
 ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockNow THEN 0 ELSE 1 END,
          CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockNow
@@ -150,6 +153,7 @@ ORDER BY p.LastName, First;
         {%- comment -%} The question while choosing; the script swaps in data-picking-text once the event search is open {%- endcomment -%}
         <h3 class="pgp-upload__heading" id="pgp-upload-event-title" data-picking-text="Which event are these photos from?">Do you want to link these photos to an event?</h3>
         {%- assign pguEventCount = pguEvents | Size -%}
+        {%- assign pguOlderCount = pguEvents | Where:'IsOlder', 1 | Size -%}
         {%- comment -%} The event list only opens on request; with no events to offer, No event is the only (primary) button {%- endcomment -%}
         <div class="pgp-upload__actions pgp-upload__event-choice">
             {%- if pguEventCount > 0 -%}
@@ -165,11 +169,14 @@ ORDER BY p.LastName, First;
             <div class="form-group pgp-upload__event-search">
                 <label class="sr-only" for="pgp-upload-event-filter">Search events</label>
                 <input type="search" class="form-control" id="pgp-upload-event-filter" placeholder="Type part of the event's name" autocomplete="off" aria-describedby="pgp-upload-event-help">
-                <span class="help-block" id="pgp-upload-event-help">Events from the last 90 days and the next week.</span>
+                <span class="help-block" id="pgp-upload-event-help" data-older-text="Events from the last 2 years and the next week.">Events from the last 90 days and the next week.</span>
+                {%- if pguOlderCount > 0 %}
+                <div class="checkbox pgp-upload__older"><label><input type="checkbox" id="pgp-upload-older"><span class="label-text">Show older events</span></label></div>
+                {%- endif %}
             </div>
             <ul class="pgp-upload__events pgp-upload__hidden" role="radiogroup" aria-labelledby="pgp-upload-event-title">
                 {%- for ev in pguEvents -%}
-                <li class="pgp-upload__event">
+                <li class="pgp-upload__event"{% if ev.IsOlder == 1 %} data-older{% endif %}>
                     <label class="pgp-upload__event-label">
                         <input type="radio" name="pgp-upload-event" value="{{ ev.Guid }}" data-name="{{ ev.Name | Escape }}{% if ev.Dates != '' %} · {{ ev.Dates }}{% endif %}">
                         <span class="pgp-upload__event-name">{{ ev.Name | Escape }}</span>
@@ -185,7 +192,7 @@ ORDER BY p.LastName, First;
             </div>
         </div>
         {%- else -%}
-        <p class="help-block pgp-upload__event-note">There are no events from the last 90 days or the next week to choose from.</p>
+        <p class="help-block pgp-upload__event-note">There are no events from the last 2 years or the next week to choose from.</p>
         {%- endif -%}
     </section>
 

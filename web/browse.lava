@@ -10,8 +10,8 @@
 {%- assign highResMinEdge = 1921 -%}
 {%- comment -%}
     status=1&guids=a,b,c: processing check for the tiles still processing (content.lava polls it,
-    one request for all of them). Replies one <i data-guid data-state="Ready|Failed|Pending"> per
-    photo. Light query with NOLOCK hints, so it never waits on the processing job's writes.
+    one request for all of them). Replies one <i data-guid data-state="Ready|Failed|Pending|Updating"> per
+    photo (Updating: it has a thumbnail but is queued again, after Replace or Reprocess). Light query with NOLOCK hints, so it never waits on the processing job's writes.
 {%- endcomment -%}
 {%- assign statusParam = QueryString.status | AsBoolean -%}
 {%- if statusParam -%}
@@ -23,7 +23,8 @@ DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE EntityTypeId = @
 DECLARE @StatusAttributeId int = (SELECT Id FROM Attribute WHERE EntityTypeId = @BinaryFileEntityTypeId
     AND EntityTypeQualifierColumn = 'BinaryFileTypeId' AND EntityTypeQualifierValue = CAST(@filetypeid AS varchar(10)) AND [Key] = 'PgpStatus');
 SELECT TOP 100 LOWER(CAST(bf.Guid AS varchar(36))) AS Guid,
-       CASE WHEN th.Id IS NOT NULL THEN 'Ready' WHEN st.Value = 'Failed' THEN 'Failed' ELSE 'Pending' END AS State
+       CASE WHEN th.Id IS NOT NULL AND st.Value IN ('Pending', 'Processing') THEN 'Updating'
+            WHEN th.Id IS NOT NULL THEN 'Ready' WHEN st.Value = 'Failed' THEN 'Failed' ELSE 'Pending' END AS State
 FROM BinaryFile bf WITH (NOLOCK)
 LEFT JOIN AttributeValue thv WITH (NOLOCK) ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = bf.Id
 LEFT JOIN BinaryFile th WITH (NOLOCK) ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @resizedtypeid
@@ -111,7 +112,7 @@ WHERE bf.BinaryFileTypeId = @filetypeid
     q matches the event name; the other filters don't apply here. The cover is the photo
     chosen in the details panel (purpose key PHOTO-GALLERY-PRO-EVENT-KEY) if it's still linked,
     live and has a thumbnail; otherwise the linked photo with the highest rating (newest on a tie).
-    IsShared: guests can open it on the photoshare page (sharing on, a password, not past its end
+    IsShared: guests can open it on the photoshare page (sharing on, not past its end
     date; occurrence attributes from migration 26). Editors get a Share button on each card.
 {%- endcomment -%}
 {%- capture pgpRights -%}{%- include '~/Plugins/dev_uplands/PhotoGalleryPro/rights.lava' -%}{%- endcapture -%}
@@ -120,7 +121,6 @@ WHERE bf.BinaryFileTypeId = @filetypeid
 {%- sql filetypeid:'{{ fileTypeId }}' resizedtypeid:'{{ resizedTypeId }}' q:'x{{ q }}' offset:'{{ offset }}' take:'{{ take }}' now:'{{ rockNow }}' -%}
 DECLARE @RockNow datetime = CONVERT(datetime, STUFF(STUFF(STUFF(@now, 9, 0, ' '), 12, 0, ':'), 15, 0, ':'));
 DECLARE @ShareEnabledId int = (SELECT Id FROM Attribute WHERE Guid = '8784f468-162e-4809-8e50-bc0b1e2adb14');
-DECLARE @SharePasswordId int = (SELECT Id FROM Attribute WHERE Guid = '587225c6-7070-4e94-ba4e-4a37593e9a79');
 DECLARE @ShareUntilId int = (SELECT Id FROM Attribute WHERE Guid = '746dc6b4-6e8e-454f-be92-a10b3a3658b1');
 DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
 DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
@@ -150,7 +150,6 @@ SELECT LOWER(CAST(ev.Guid AS varchar(36))) AS EventGuid, ev.Name,
        ISNULL(FORMAT(ev.StartsOn, 'MMM d, yyyy'), '') AS EventDate, ev.PhotoCount,
        ISNULL(cover.ThumbGuid, '') AS ThumbGuid, ISNULL(cover.ThumbVersion, '') AS ThumbVersion,
        CASE WHEN EXISTS (SELECT 1 FROM AttributeValue en WHERE en.AttributeId = @ShareEnabledId AND en.EntityId = ev.Id AND en.Value IN ('True', 'true', '1'))
-             AND EXISTS (SELECT 1 FROM AttributeValue pw WHERE pw.AttributeId = @SharePasswordId AND pw.EntityId = ev.Id AND LTRIM(RTRIM(ISNULL(pw.Value, ''))) <> '')
              AND NOT EXISTS (SELECT 1 FROM AttributeValue un WHERE un.AttributeId = @ShareUntilId AND un.EntityId = ev.Id
                              AND CAST(TRY_CAST(NULLIF(LTRIM(RTRIM(un.Value)), '') AS datetime2) AS date) < CAST(@RockNow AS date))
             THEN 1 ELSE 0 END AS IsShared,
@@ -193,10 +192,10 @@ OFFSET CAST(@offset AS int) ROWS FETCH NEXT CAST(@take AS int) ROWS ONLY;
         <span class="pgp-event-card-name">{{ row.Name | Escape }}</span>
         <span class="pgp-event-card-meta">{% if row.EventDate != '' %}{{ row.EventDate }} · {% endif %}{{ photoCount }} {% if photoCount == 1 %}photo{% else %}photos{% endif %}</span>
     </span>
-    {%- if row.IsShared == 1 -%}<span class="pgp-event-shared" title="Guests can see these photos with the password"><i class="ti ti-lock-open"></i> Shared</span>{%- endif -%}
+    {%- if row.IsShared == 1 -%}<span class="pgp-event-shared" title="Guests can see these photos"><i class="ti ti-lock-open"></i> Shared</span>{%- endif -%}
 </button>
 {%- if canShare -%}
-<button type="button" class="pgp-share-open{% if row.IsShared == 1 %} is-shared{% endif %}" data-event-guid="{{ row.EventGuid }}" data-event-label="{{ row.Name | Escape }}{% if row.EventDate != '' %} · {{ row.EventDate }}{% endif %}" title="Share these photos with a password" aria-label="Share the photos from {{ row.Name | Escape }}"><i class="ti ti-share"></i></button>
+<button type="button" class="pgp-share-open{% if row.IsShared == 1 %} is-shared{% endif %}" data-event-guid="{{ row.EventGuid }}" data-event-label="{{ row.Name | Escape }}{% if row.EventDate != '' %} · {{ row.EventDate }}{% endif %}" title="Share these photos with guests" aria-label="Share the photos from {{ row.Name | Escape }}"><i class="ti ti-share"></i></button>
 {%- endif -%}
 </div>
 {%- endfor -%}
@@ -322,6 +321,8 @@ OUTER APPLY (
 ) et
 WHERE bf.BinaryFileTypeId = @filetypeid
   AND bf.IsTemporary = CAST(@deleted AS bit)
+  -- Replace keeps the previous file as a temporary backup for Undo: never list it as a deleted photo
+  AND ISNULL(bf.Description, '') NOT LIKE 'Photo Gallery Pro: replaced version of %'
   AND (@SingleGuid IS NULL OR bf.Guid = @SingleGuid)
   AND (@favorites = '0' OR fav.Id IS NOT NULL)
   -- The setup page's Cleanup lists

@@ -527,6 +527,15 @@ ORDER BY i.InteractionDateTime DESC;
             <i class="ti ti-refresh"></i> Reprocess
         </button>
         {%- endif -%}
+        {%- comment -%} Replace: a retouched or cropped file in place of this one, same GUID (content.lava, REST Replace) {%- endcomment -%}
+        {%- if canEdit and status != 'Processing' -%}
+        <button type="button" class="btn btn-default btn-sm pgp-replace" data-guid="{{ binaryfile.Guid }}"
+                data-name="{{ binaryfile.FileName | Escape }}" data-mime="{{ binaryfile.MimeType | Escape }}"
+                title="Upload a retouched or cropped version. The photo keeps its GUID, details and links.">
+            <span class="pgp-replace-label"><i class="ti ti-replace"></i> Replace&hellip;</span>
+            <span class="pgp-replace-busy"><i class="ti ti-loader-2 pgp-spin"></i> <span class="pgp-replace-state">Uploading&hellip;</span></span>
+        </button>
+        {%- endif -%}
         <button type="button" class="btn btn-default btn-sm pgp-delete"
                 hx-post="^/photo-gallery-pro/delete"
                 hx-vals='{"guid": "{{ binaryfile.Guid }}"}'

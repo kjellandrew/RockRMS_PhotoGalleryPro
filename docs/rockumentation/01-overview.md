@@ -5,7 +5,7 @@ Photo Gallery Pro is our library of photos for the website, social media and pri
 
 **Open it here: [Photo Gallery Pro](https://rock.vrl.church/photo-gallery)** (it's also under **Intranet** in Rock's menu).
 
-Want it on paper? [Download this guide as a PDF](https://rock.vrl.church/GetFile.ashx?Guid=1405ac00-abcc-4d40-b71d-394de8eefbd9) (version 1.0.0).
+Want it on paper? [Download this guide as a PDF](https://rock.vrl.church/GetFile.ashx?Guid=f1678b84-493a-42dd-83a7-9e84c419a2ff) (version 1.0.0).
 
 ![The gallery in grid view, with the toolbar across the top]({{img:gallery-grid}})
 
@@ -34,7 +34,7 @@ For people who upload and edit:
 
 - [Uploading photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/uploading-photos): in the gallery, or on the upload page
 - [Editing photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/editing-photos): one at a time or many at once
-- [Sharing an event's photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/sharing-an-events-photos): a password-protected page for guests
+- [Sharing an event's photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/sharing-an-events-photos): a page where guests see an event's photos
 - [Deleting and recovering photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/deleting-and-recovering-photos)
 - [Using photos on web pages](https://rock.vrl.church/rockumentation/photo-gallery-pro/using-photos-on-web-pages)
 - [Shortcodes for web pages](https://rock.vrl.church/rockumentation/photo-gallery-pro/shortcodes-for-web-pages): photos, grids, banners, galleries, the upload page and shared photos

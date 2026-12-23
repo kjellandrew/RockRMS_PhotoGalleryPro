@@ -124,21 +124,41 @@
         var backButton = q('.pgp-upload__event-back');
         if (backButton) { backButton.addEventListener('click', function () { showPicker(false); }); }
         if (filter) {
-            /* No list until they search (2+ letters): picking an event should be deliberate */
+            /* No list until they search (2+ letters): picking an event should be deliberate.
+               Events that ended over 90 days ago only count with "Show older events" ticked. */
+            var older = q('#pgp-upload-older');
+            var eventHelp = q('#pgp-upload-event-help');
+            var recentText = eventHelp ? eventHelp.textContent : '';
             filter.addEventListener('input', function () {
                 var words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
                 var searching = words.join('').length >= 2;
+                var withOlder = !!(older && older.checked);
                 var shown = 0;
                 qa('.pgp-upload__event').forEach(function (li) {
                     var text = li.textContent.toLowerCase();
-                    var match = searching && words.every(function (w) { return text.indexOf(w) >= 0; });
+                    var match = searching && (withOlder || !li.hasAttribute('data-older'))
+                        && words.every(function (w) { return text.indexOf(w) >= 0; });
                     li.classList.toggle('pgp-upload__hidden', !match);
                     if (match) { shown++; }
+                    /* A choice that drops out of the list is no longer chosen */
+                    var radio = li.querySelector('input[type="radio"]');
+                    if (!match && radio && radio.checked) {
+                        radio.checked = false;
+                        li.classList.remove('is-selected');
+                        continueButton.disabled = true;
+                    }
                 });
                 q('.pgp-upload__events').classList.toggle('pgp-upload__hidden', !shown);
                 var none = q('.pgp-upload__none');
                 if (none) { none.classList.toggle('pgp-upload__hidden', !searching || shown > 0); }
             });
+            if (older) {
+                older.addEventListener('change', function () {
+                    if (eventHelp) { eventHelp.textContent = older.checked ? (eventHelp.getAttribute('data-older-text') || recentText) : recentText; }
+                    filter.dispatchEvent(new Event('input'));
+                    filter.focus();
+                });
+            }
             filter.dispatchEvent(new Event('input'));
         }
         root.addEventListener('change', function (e) {

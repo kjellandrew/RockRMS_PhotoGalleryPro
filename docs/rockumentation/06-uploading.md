@@ -11,7 +11,7 @@ You need **Upload and edit** access for this. There are two ways to add photos: 
 
 Open the [photo upload page](https://vrl.church/tools/photo-upload) and sign in. It's the easiest way for photographers to drop off a whole folder.
 
-**1. Link to an event?** The page asks whether to link the photos to an event. Click **Yes, choose event** only for something like a camp, a retreat or a baptism Sunday, then type part of the event's name and pick it. Events from the last 90 days and the next week are listed. For everyday photos, click **No event**.
+**1. Link to an event?** The page asks whether to link the photos to an event. Click **Yes, choose event** only for something like a camp, a retreat or a baptism Sunday, then type part of the event's name and pick it. Events from the last 90 days and the next week are listed; for an older album, tick **Show older events** to search the last 2 years. For everyday photos, click **No event**.
 
 ![Step 1: picking a special event]({{img:upload-step1}})
 
