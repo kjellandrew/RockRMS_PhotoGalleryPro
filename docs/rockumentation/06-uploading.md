@@ -21,7 +21,7 @@ Photos from a weekly gathering don't need an event, even if it's in the list: ch
 
 ![Step 2: dropping photos or a folder]({{img:upload-step2}})
 
-**3. Add details.** Keywords, audience, public and photographer are added to every photo from this upload. Anything already read from the photos' own information is kept. Click the button at the bottom to finish; you'll see how many photos were added, with **Upload more** to start again.
+**3. Add details.** Keywords, photographer and *Show on the website* are added to every photo from this upload. The photographer starts as you, if you're one of the photographers. Anything already read from the photos' own information is kept. Click the button at the bottom to finish; you'll see how many photos were added, with **Upload more** to start again.
 
 ### What happens next
 

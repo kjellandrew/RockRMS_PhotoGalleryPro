@@ -483,7 +483,8 @@
             var button = this;
             var keywords = q('#pgp-upload-keywords').value
                 .split(',').map(function (k) { return k.trim(); }).filter(Boolean).join(',');
-            var audience = qa('input[name="pgp-upload-audience"]:checked').map(function (c) { return c.value; }).join(',');
+            /* Audiences come only from the shortcode's audience parameter (hidden inputs) */
+            var audience = qa('input[name="pgp-upload-audience"]').map(function (c) { return c.value; }).join(',');
             var pub = q('input[name="pgp-upload-public"]:checked');
             var photographer = q('#pgp-upload-photographer');
             var chunks = [];

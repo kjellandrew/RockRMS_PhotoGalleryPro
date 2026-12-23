@@ -20,8 +20,8 @@
       {%- unless pgSimple %}
       <div class="pgp-gallery__search" role="search">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <label class="pgp-gallery__sr" for="{{ pgId }}-q">Search by keyword or audience</label>
-        <input type="search" id="{{ pgId }}-q" list="{{ pgId }}-tags" placeholder="Keyword or audience" autocomplete="off" enterkeyhint="search" data-pg-q>
+        <label class="pgp-gallery__sr" for="{{ pgId }}-q">Search by keyword</label>
+        <input type="search" id="{{ pgId }}-q" list="{{ pgId }}-tags" placeholder="Keyword" autocomplete="off" enterkeyhint="search" data-pg-q>
         <datalist id="{{ pgId }}-tags" data-pg-tags></datalist>
       </div>
       <div class="pgp-gallery__rating">
@@ -62,7 +62,8 @@
       <div class="pgp-gallery__caption">
         <div class="pgp-gallery__caption-text">
           <p class="pgp-gallery__desc" data-pg-desc></p>
-          <ul class="pgp-gallery__tags" data-pg-stage-tags aria-label="Keywords and audiences"></ul>
+          <p class="pgp-gallery__credit" data-pg-credit></p>
+          <ul class="pgp-gallery__tags" data-pg-stage-tags aria-label="Keywords"></ul>
         </div>
         {%- if pgDownload and pgShareSizes %}
         <div class="pgp-gallery__stage-downloads">

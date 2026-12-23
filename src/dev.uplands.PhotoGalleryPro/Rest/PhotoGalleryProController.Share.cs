@@ -94,7 +94,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
             public string Description { get; set; }
             public string DownloadName { get; set; }
             public string Keywords { get; set; }
-            public string Audiences { get; set; }
+            public string Photographer { get; set; }
         }
 
         #region Guests
@@ -209,7 +209,7 @@ namespace dev.uplands.PhotoGalleryPro.Rest
                     Photos = rows.Select( r => new object[]
                     {
                         r.ImageGuid, r.ImageVersion, r.Width, r.Height, r.ThumbGuid, r.ThumbVersion, r.ThumbWidth,
-                        r.Rating, r.Description ?? string.Empty, r.Keywords ?? string.Empty, r.Audiences ?? string.Empty,
+                        r.Rating, r.Description ?? string.Empty, r.Keywords ?? string.Empty, r.Photographer ?? string.Empty,
                         r.DownloadName ?? "photo.jpg"
                     } )
                 } );
@@ -592,14 +592,13 @@ namespace dev.uplands.PhotoGalleryPro.Rest
 DECLARE @FileTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '{SystemGuid.ProFileType}');
 DECLARE @ResizedTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '{SystemGuid.ResizedFileType}');
 DECLARE @KeywordsAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '{SystemGuid.KeywordsAttribute}');
-DECLARE @AudienceAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '{SystemGuid.AudienceAttribute}');
+DECLARE @PhotographerAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '{SystemGuid.PhotographerAttribute}');
 DECLARE @RatingAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '{SystemGuid.RatingAttribute}');
 DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '{SystemGuid.ThumbnailAttribute}');
 DECLARE @MidAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '{SystemGuid.MidResAttribute}');
 DECLARE @FlagAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '{SystemGuid.FlagReasonAttribute}');
 DECLARE @DateTakenAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '{SystemGuid.DateTakenAttribute}');
 DECLARE @KeywordTypeId int = (SELECT TOP 1 TRY_CAST(Value AS int) FROM AttributeQualifier WHERE AttributeId = @KeywordsAttributeId AND [Key] = 'definedtype');
-DECLARE @AudienceTypeId int = (SELECT TOP 1 TRY_CAST(Value AS int) FROM AttributeQualifier WHERE AttributeId = @AudienceAttributeId AND [Key] = 'definedtype');
 DECLARE @BinaryFileEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.BinaryFile');
 DECLARE @OccurrenceEntityTypeId int = (SELECT Id FROM EntityType WHERE Name = 'Rock.Model.EventItemOccurrence');
 
@@ -619,12 +618,8 @@ SELECT LOWER(CAST(img.Guid AS varchar(36))) AS ImageGuid, img.Version AS ImageVe
              AND ',' + LOWER(ISNULL(kw.Value, '')) + ',' LIKE '%,' + LOWER(CAST(dv.Guid AS varchar(36))) + ',%'
            ORDER BY dv.Value
            FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, ''), '') AS Keywords,
-       ISNULL(STUFF((
-           SELECT '|' + dv.Value FROM DefinedValue dv
-           WHERE dv.DefinedTypeId = @AudienceTypeId
-             AND ',' + LOWER(ISNULL(aud.Value, '')) + ',' LIKE '%,' + LOWER(CAST(dv.Guid AS varchar(36))) + ',%'
-           ORDER BY dv.Value
-           FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, ''), '') AS Audiences
+       -- Photo credit: the Photographer (a PersonAlias Guid) as nick name + last name
+       ISNULL(LTRIM(RTRIM(ISNULL(NULLIF(php.NickName, ''), php.FirstName) + ' ' + ISNULL(php.LastName, ''))), '') AS Photographer
 FROM RelatedEntity re
 INNER JOIN BinaryFile bf ON bf.Id = re.SourceEntityId
 INNER JOIN AttributeValue thv ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = bf.Id
@@ -632,7 +627,9 @@ INNER JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueid
 LEFT JOIN AttributeValue mdv ON mdv.AttributeId = @MidAttributeId AND mdv.EntityId = bf.Id
 LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueidentifier) AND md.BinaryFileTypeId = @ResizedTypeId
 LEFT JOIN AttributeValue kw ON kw.AttributeId = @KeywordsAttributeId AND kw.EntityId = bf.Id
-LEFT JOIN AttributeValue aud ON aud.AttributeId = @AudienceAttributeId AND aud.EntityId = bf.Id
+LEFT JOIN AttributeValue phv ON phv.AttributeId = @PhotographerAttributeId AND phv.EntityId = bf.Id
+LEFT JOIN PersonAlias pha ON pha.Guid = TRY_CAST(NULLIF(phv.Value, '') AS uniqueidentifier)
+LEFT JOIN Person php ON php.Id = pha.PersonId
 LEFT JOIN AttributeValue rt ON rt.AttributeId = @RatingAttributeId AND rt.EntityId = bf.Id
 LEFT JOIN AttributeValue fl ON fl.AttributeId = @FlagAttributeId AND fl.EntityId = bf.Id
 LEFT JOIN AttributeValue dtk ON dtk.AttributeId = @DateTakenAttributeId AND dtk.EntityId = bf.Id

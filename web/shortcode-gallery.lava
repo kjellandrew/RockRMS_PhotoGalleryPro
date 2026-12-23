@@ -1,7 +1,7 @@
 {%- comment -%}
     PHOTO SHORTCODE (photogallery): the public gallery. Every usable photo (or
     those matching the filters) in three layouts (Bento, Grid, Filmstrip), with
-    search by keyword or audience, a rating filter and a download button.
+    search by keyword, a rating filter and a download button; the filmstrip credits the photographer.
     The shortcode's markup includes this file; it needs the Sql command.
     Styles: photogallery.css. Behaviour: photogallery.js.
 
@@ -38,6 +38,7 @@ DECLARE @ResizedTypeId int = (SELECT Id FROM BinaryFileType WHERE Guid = '1fb2d8
 DECLARE @KeywordsAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '7c782469-e9e8-4fb9-898c-53aefdb141bb');
 DECLARE @AudienceAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'f03feefa-1f4e-4d2a-9b6d-3f0e25aa5cde');
 DECLARE @RatingAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '61e567bd-760f-4464-b84d-83d4e3c885c0');
+DECLARE @PhotographerAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'a51f9718-3aaa-40b7-8827-4996abd11677');
 DECLARE @PublicAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '2b975e68-9aa5-46be-a2fe-c43a3cc18c22');
 DECLARE @ThumbAttributeId int = (SELECT Id FROM Attribute WHERE Guid = '03523789-e61d-4a53-92e6-f9d08e8f4c8e');
 DECLARE @MidAttributeId int = (SELECT Id FROM Attribute WHERE Guid = 'e05e356d-f369-4659-8c30-31b6d93a236f');
@@ -86,12 +87,8 @@ SELECT LOWER(CAST(img.Guid AS varchar(36))) AS ImageGuid, img.Version AS ImageVe
              AND ',' + LOWER(ISNULL(kw.Value, '')) + ',' LIKE '%,' + LOWER(CAST(dv.Guid AS varchar(36))) + ',%'
            ORDER BY dv.Value
            FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, ''), '') AS Keywords,
-       ISNULL(STUFF((
-           SELECT '|' + dv.Value FROM DefinedValue dv
-           WHERE dv.DefinedTypeId = @AudienceTypeId
-             AND ',' + LOWER(ISNULL(aud.Value, '')) + ',' LIKE '%,' + LOWER(CAST(dv.Guid AS varchar(36))) + ',%'
-           ORDER BY dv.Value
-           FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, ''), '') AS Audiences
+       -- Photo credit: the Photographer (a PersonAlias Guid) as nick name + last name
+       ISNULL(LTRIM(RTRIM(ISNULL(NULLIF(php.NickName, ''), php.FirstName) + ' ' + ISNULL(php.LastName, ''))), '') AS Photographer
 FROM BinaryFile bf
 INNER JOIN AttributeValue thv ON thv.AttributeId = @ThumbAttributeId AND thv.EntityId = bf.Id
 INNER JOIN BinaryFile th ON th.Guid = TRY_CAST(NULLIF(thv.Value, '') AS uniqueidentifier) AND th.BinaryFileTypeId = @ResizedTypeId
@@ -99,6 +96,9 @@ LEFT JOIN AttributeValue mdv ON mdv.AttributeId = @MidAttributeId AND mdv.Entity
 LEFT JOIN BinaryFile md ON md.Guid = TRY_CAST(NULLIF(mdv.Value, '') AS uniqueidentifier) AND md.BinaryFileTypeId = @ResizedTypeId
 LEFT JOIN AttributeValue kw ON kw.AttributeId = @KeywordsAttributeId AND kw.EntityId = bf.Id
 LEFT JOIN AttributeValue aud ON aud.AttributeId = @AudienceAttributeId AND aud.EntityId = bf.Id
+LEFT JOIN AttributeValue phv ON phv.AttributeId = @PhotographerAttributeId AND phv.EntityId = bf.Id
+LEFT JOIN PersonAlias pha ON pha.Guid = TRY_CAST(NULLIF(phv.Value, '') AS uniqueidentifier)
+LEFT JOIN Person php ON php.Id = pha.PersonId
 LEFT JOIN AttributeValue rt ON rt.AttributeId = @RatingAttributeId AND rt.EntityId = bf.Id
 LEFT JOIN AttributeValue pub ON pub.AttributeId = @PublicAttributeId AND pub.EntityId = bf.Id
 LEFT JOIN AttributeValue fl ON fl.AttributeId = @FlagAttributeId AND fl.EntityId = bf.Id
@@ -128,10 +128,10 @@ WHERE bf.BinaryFileTypeId = @FileTypeId
 ORDER BY bf.CreatedDateTime DESC, bf.Id DESC;
 {%- endsql -%}
 {%- assign photoCount = results | Size -%}
-{%- comment -%} One row per photo: [image guid, version, width, height, thumb guid, thumb version, thumb width, rating, description, keywords, audiences, download name]; names joined with | {%- endcomment -%}
+{%- comment -%} One row per photo: [image guid, version, width, height, thumb guid, thumb version, thumb width, rating, description, keywords, photographer, download name]; keyword names joined with | {%- endcomment -%}
 {%- capture photoJson -%}
 [{%- for row in results -%}{%- unless forloop.first %},{% endunless -%}
-["{{ row.ImageGuid }}","{{ row.ImageVersion }}",{{ row.Width | AsInteger | Default:0 }},{{ row.Height | AsInteger | Default:0 }},"{{ row.ThumbGuid }}","{{ row.ThumbVersion }}",{{ row.ThumbWidth | AsInteger | Default:0 }},{{ row.Rating | AsInteger | Default:0 }},{{ row.Description | Default:'' | ToJSON }},{{ row.Keywords | Default:'' | ToJSON }},{{ row.Audiences | Default:'' | ToJSON }},{{ row.DownloadName | Default:'photo.jpg' | ToJSON }}]
+["{{ row.ImageGuid }}","{{ row.ImageVersion }}",{{ row.Width | AsInteger | Default:0 }},{{ row.Height | AsInteger | Default:0 }},"{{ row.ThumbGuid }}","{{ row.ThumbVersion }}",{{ row.ThumbWidth | AsInteger | Default:0 }},{{ row.Rating | AsInteger | Default:0 }},{{ row.Description | Default:'' | ToJSON }},{{ row.Keywords | Default:'' | ToJSON }},{{ row.Photographer | Default:'' | ToJSON }},{{ row.DownloadName | Default:'photo.jpg' | ToJSON }}]
 {%- endfor -%}]
 {%- endcapture -%}
 {%- assign pgTitle = title | Trim | Default:CurrentPage.PageTitle | Default:'Photo Gallery' -%}

@@ -52,7 +52,7 @@ If a keyword is merged into another on the setup page, change any shortcode that
 
 `{[ photoupload ]}` makes a page where people with **Upload and edit** access can add photos (see [Uploading photos](https://rock.vrl.church/rockumentation/photo-gallery-pro/uploading-photos)). Anyone else is asked to sign in, or told they don't have access.
 
-- `keywords` and `audience`: added to every photo uploaded on this page, for example `keywords:'camp'` on a camp upload page.
+- `keywords` and `audience`: added to every photo uploaded on this page, for example `keywords:'camp' audience:'Students'` on a camp upload page. The audience isn't shown on the page; it's added quietly.
 - `public:'no'`: new photos start as not public.
 - `event`: skips the event step and links every photo to that event.
 - `galleryurl`: a link to the gallery on the last step.

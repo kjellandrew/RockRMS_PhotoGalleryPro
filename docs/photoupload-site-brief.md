@@ -20,7 +20,7 @@ theme.
    back when they're done. Each photo is linked to the event as soon as it's up. Duplicates (same name and size) are skipped, with
    **Upload anyway**. HEIC and RAW files are refused. The browser warns before leaving
    mid-upload.
-3. **Details:** keywords, audience, "Show on the website" and photographer are added
+3. **Details:** keywords, photographer and "Show on the website" are added
    to every photo from this upload. **Skip** finishes without adding
    anything more. The event and the shortcode's `keywords` are already on each photo.
 
@@ -50,7 +50,7 @@ Other parameters, if you want them:
 |---|---|
 | `event:'<occurrence guid>'` | A page for one event. Skips step 1 and links every photo to that event. |
 | `keywords:'camp'` | Keywords always added, comma-separated. New ones are created, in lowercase. |
-| `audience:'Students'` | Audiences ticked to start with, by name or Guid. |
+| `audience:'Students'` | Audiences added to every photo, by name or Guid. Not shown on the page. |
 | `public:'no'` | Starts "Show on the website" at No. The default is yes. |
 | `class:'my-class'` | Extra classes on the outer element. |
 
@@ -113,7 +113,7 @@ sections.
     row: `.pgp-upload__item` with
     `data-state="waiting|uploading|added|warning|skipped|rejected|failed"`; inside it
     `__name`, `__size`, `__status`, `__anyway`
-- Step 3: `.pgp-upload__audience`, `__public`, `__error`, `__save` with `__spinner`
+- Step 3: `.pgp-upload__photographer`, `__public`, `__error`, `__save` with `__spinner`
   (shown while saving) and `__save-text`
 
 **How the CSS cascade works here:**

@@ -130,9 +130,7 @@
     .pgp-upload:not(.has-items) .pgp-upload__next { display: none; }
 
     /* Step 3 */
-    .pgp-upload__audience,
     .pgp-upload__public { border: 0; padding: 0; min-width: 0; }
-    .pgp-upload__audience legend,
     .pgp-upload__public legend { border: 0; margin-bottom: 0.25rem; font-size: inherit; }
     .pgp-upload__error { color: var(--color-danger, #c0392b); }
     .pgp-upload.is-saving .pgp-upload__save { pointer-events: none; }

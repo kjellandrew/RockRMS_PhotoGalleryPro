@@ -10,11 +10,11 @@ Open the photo's details, change what you need, and click **Save** (the button a
 - **Rating**: click a star. Ratings save straight away, without Save. Click **⊘** to clear the rating.
 - **Description**: a sentence about what's in the photo. It's also used as the photo's alt text on web pages, so describe what a person who can't see it would need to know.
 - **Date taken**: fill this in if it's missing, so the gallery knows how old the photo is.
-- **Photographer**: who took the photo. Pick a name from the list. (It's there once an administrator has chosen the group of photographers.)
+- **Photographer**: who took the photo. Pick a name from the list. (It's there once an administrator has chosen the group of photographers.) On the website's galleries and shared event pages, the photo shows a credit: *Photo by* and the photographer's name.
 - **Events**: the calendar event the photo was taken at. Start typing the event's name and pick it from the list. Use this only for special events, not weekly gatherings: a keyword does that job better.
 - **Use as cover of**: makes this photo the picture on the event's card in the Events view and on the shared photos page.
 - **Keywords**: words people will search for. Pick from the list, or type a new keyword and press Enter. Keywords are always lowercase.
-- **Audience**: who the photo is for, like *Students* or *Adults*.
+- **Audience**: who the photo is for, like *Students* or *Adults*. It's for staff: the website doesn't show it, but shortcodes can choose photos by it.
 - **Public**: choose *No* to keep a photo in the gallery but off the website (for example a photo for internal slides only).
 
 At the bottom of the panel:

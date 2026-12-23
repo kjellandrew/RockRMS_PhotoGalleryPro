@@ -159,6 +159,9 @@
 /* Caption text and tags */
 .pgp-gallery__desc { margin: 0; color: var(--pgp-gallery-color); font-size: 0.9375rem; }
 .pgp-gallery__desc:empty { display: none; }
+/* Photo credit ("Photo by …"): the Photographer on the photo */
+.pgp-gallery__credit { margin: 0.125rem 0 0; color: var(--pgp-gallery-muted); font-size: 0.8125rem; }
+.pgp-gallery__credit:empty { display: none; }
 .pgp-gallery__tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.5rem 0 0; padding: 0; list-style: none; }
 .pgp-gallery__tags:empty { display: none; }
 /* Each tag searches for itself */

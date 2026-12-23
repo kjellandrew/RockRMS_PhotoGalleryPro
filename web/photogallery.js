@@ -3,14 +3,16 @@
  * shortcode-gallery.lava). Loaded by the shortcode with AddScriptLink.
  *
  * The page carries each photo's details as JSON (data-photos). This filters them
- * (search over keyword and audience names, minimum rating), lays them out (bento,
+ * (search over keyword names, minimum rating), lays them out (bento,
  * grid, filmstrip) and adds tiles in batches as the end of the list nears the
  * screen. Each image starts as a tiny blurred copy and fades to the real one once
  * it has loaded. The choices live in the URL (?q, rating, view) so a filtered view
  * can be shared or bookmarked.
  *
  * Row: [image guid, version, width, height, thumb guid, thumb version, thumb width,
- *       rating, description, keywords, audiences, download name]
+ *       rating, description, keywords, photographer, download name]
+ * Keywords are names joined with |; photographer is a name ("Photo by …" under the
+ * filmstrip stage). Audience is for staff and isn't shown or searched here.
  * The image is the photo's mid-res copy (or the original when it is 3840 px or less).
  *
  * photoshare (shortcode-share.lava, photoshare.js) reuses this for a shared event: its
@@ -42,10 +44,10 @@
             var p = {
                 image: r[0], v: r[1], w: r[2] || 0, h: r[3] || 0,
                 thumb: r[4], tv: r[5], tw: r[6] || 0,
-                rating: r[7] || 0, desc: r[8] || '', keywords: names(r[9]), audiences: names(r[10]), file: r[11] || 'photo.jpg'
+                rating: r[7] || 0, desc: r[8] || '', keywords: names(r[9]), by: r[10] || '', file: r[11] || 'photo.jpg'
             };
             p.ar = p.w && p.h ? p.w / p.h : 1.5;
-            p.hay = ' ' + words(p.keywords.concat(p.audiences).join(' ')) + ' ';
+            p.hay = ' ' + words(p.keywords.join(' ')) + ' ';
             return p;
         });
 
@@ -62,15 +64,16 @@
         var stageLqip = gallery.querySelector('[data-pg-stage-lqip]');
         var stageDesc = gallery.querySelector('[data-pg-desc]');
         var stageTags = gallery.querySelector('[data-pg-stage-tags]');
+        var stageCredit = gallery.querySelector('[data-pg-credit]');
         var stageDownloads = gallery.querySelectorAll('[data-pg-stage-download]');
         var stepPrev = gallery.querySelector('[data-pg-step="-1"]');
         var stepNext = gallery.querySelector('[data-pg-step="1"]');
         items.appendChild(more);   // the marker sits at the end of the list (sideways in the filmstrip)
 
-        /* Search suggestions: every keyword and audience name */
+        /* Search suggestions: every keyword name */
         var tagList = gallery.querySelector('[data-pg-tags]');
         var seen = {};
-        all.forEach(function (p) { p.keywords.concat(p.audiences).forEach(function (n) { seen[n.toLowerCase()] = n; }); });
+        all.forEach(function (p) { p.keywords.forEach(function (n) { seen[n.toLowerCase()] = n; }); });
         if (tagList) {
             Object.keys(seen).sort().forEach(function (k) {
                 var o = document.createElement('option'); o.value = seen[k]; tagList.appendChild(o);
@@ -90,7 +93,7 @@
             var dot = p.file.lastIndexOf('.');
             return dot > 0 ? p.file.slice(0, dot) + '-medium' + p.file.slice(dot) : p.file + '-medium';
         }
-        function label(p) { return p.desc || p.keywords.concat(p.audiences).join(', ') || 'Photo'; }
+        function label(p) { return p.desc || p.keywords.join(', ') || 'Photo'; }
 
         /* State, from the URL */
         var params = new URLSearchParams(location.search);
@@ -118,7 +121,7 @@
             var terms = words(q).split(' ').filter(Boolean);
             list = all.filter(function (p) {
                 if (minRating && p.rating < minRating) { return false; }
-                /* Every word must start a word in the photo's keywords or audiences
+                /* Every word must start a word in the photo's keywords
                    ("stud" finds students; "men" doesn't find women) */
                 for (var i = 0; i < terms.length; i++) { if (p.hay.indexOf(' ' + terms[i]) < 0) { return false; } }
                 return true;
@@ -281,8 +284,9 @@
             stageImg.src = imageUrl(p, 1600);
             stageImg.alt = label(p);
             stageDesc.textContent = p.desc;
+            if (stageCredit) { stageCredit.textContent = p.by ? 'Photo by ' + p.by : ''; }
             stageTags.textContent = '';
-            if (qInput) p.keywords.concat(p.audiences).forEach(function (n) {
+            if (qInput) p.keywords.forEach(function (n) {
                 var li = document.createElement('li');
                 var b = document.createElement('button');
                 b.type = 'button'; b.className = 'pgp-gallery__tag'; b.textContent = n;

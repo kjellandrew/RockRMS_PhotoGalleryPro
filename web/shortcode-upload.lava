@@ -6,7 +6,7 @@
     Three steps, one panel each (data-step on .pgp-upload says which is showing):
       event    link the photos to an event occurrence (Yes, choose event) or not (No event)
       upload   drag and drop photos or folders, or choose them; one at a time, with progress
-      details  keywords, audience, public and photographer for everything just uploaded
+      details  keywords, photographer and public for everything just uploaded
       done     how many were added; Upload more starts again
     Who: people with Upload and edit (Edit on the Photo Gallery Pro File Type). Others are
     asked to sign in or told they don't have access. Every request is checked again on the
@@ -15,7 +15,7 @@
     Parameters
       event       Event Item Occurrence Guid: skips step 1, every photo is linked to it
       keywords    keywords always added (comma-separated)
-      audience    audiences ticked at the start of step 3 (names or Guids, comma-separated)
+      audience    audiences added to every photo (names or Guids, comma-separated); not shown
       public      yes (default) or no: the starting choice in step 3
       loginurl    sign-in page (default /Login); the page's address goes along as returnurl
       galleryurl  link shown when the upload is done, opened in a new tab. A path like
@@ -106,7 +106,7 @@ ORDER BY CASE WHEN COALESCE(s.EffectiveStartDate, o.NextStartDateTime) <= @RockN
 {%- assign pguPresetGuid = '' -%}
 {%- for ev in pguEvents -%}{%- if ev.IsPreset == 1 -%}{%- assign pguPresetGuid = ev.Guid -%}{%- assign pguPresetLabel = ev.Name -%}{%- if ev.Dates != '' -%}{%- assign pguPresetLabel = pguPresetLabel | Append:' · ' | Append:ev.Dates -%}{%- endif -%}{%- endif -%}{%- endfor -%}
 
-{%- comment -%} Audiences (Rock's Audience Type list); the audience parameter ticks some by name or Guid {%- endcomment -%}
+{%- comment -%} Audiences from the audience parameter (names or Guids of Rock's Audience Type list): sent with the details, never shown {%- endcomment -%}
 {%- assign pguAudienceIn = audience | Remove:"'" | Trim | Downcase -%}
 {%- sql preset:'x,{{ pguAudienceIn }},' return:'pguAudiences' -%}
 DECLARE @List nvarchar(max) = REPLACE(SUBSTRING(@preset, 2, 4000), ', ', ',');
@@ -233,22 +233,8 @@ ORDER BY p.LastName, First;
             <input type="text" class="form-control" id="pgp-upload-keywords" placeholder="worship, students" autocomplete="off">
             <span class="help-block">Separate keywords with commas.</span>
         </div>
-        {%- assign pguAudienceCount = pguAudiences | Size -%}
-        {%- if pguAudienceCount > 0 -%}
-        <fieldset class="form-group pgp-upload__audience">
-            <legend class="control-label">Audience</legend>
-            {%- for dv in pguAudiences -%}
-            <div class="checkbox"><label><input type="checkbox" name="pgp-upload-audience" value="{{ dv.Guid }}"{% if dv.IsChecked == 1 %} checked{% endif %}><span class="label-text">{{ dv.Value | Escape }}</span></label></div>
-            {%- endfor -%}
-        </fieldset>
-        {%- endif -%}
-        <fieldset class="form-group pgp-upload__public">
-            <legend class="control-label">Show on the website</legend>
-            <div class="radio"><label><input type="radio" name="pgp-upload-public" value="True"{% unless pguPublicNo %} checked{% endunless %}><span class="label-text">Yes</span></label></div>
-            <div class="radio"><label><input type="radio" name="pgp-upload-public" value="False"{% if pguPublicNo %} checked{% endif %}><span class="label-text">No, internal use only</span></label></div>
-        </fieldset>
         {%- if pguPhotographerCount > 0 -%}
-        <div class="form-group">
+        <div class="form-group pgp-upload__photographer">
             <label class="control-label" for="pgp-upload-photographer">Photographer</label>
             <select class="form-control" id="pgp-upload-photographer">
                 <option value="">Not set</option>
@@ -256,8 +242,15 @@ ORDER BY p.LastName, First;
                 <option value="{{ ph.Guid }}"{% if ph.Guid == pguMe %} selected{% endif %}>{{ ph.Name | Escape }}</option>
                 {%- endfor -%}
             </select>
+            <span class="help-block">Who took these photos.</span>
         </div>
         {%- endif -%}
+        {%- for dv in pguAudiences -%}{%- if dv.IsChecked == 1 -%}<input type="hidden" name="pgp-upload-audience" value="{{ dv.Guid }}">{%- endif -%}{%- endfor -%}
+        <fieldset class="form-group pgp-upload__public">
+            <legend class="control-label">Show on the website</legend>
+            <div class="radio"><label><input type="radio" name="pgp-upload-public" value="True"{% unless pguPublicNo %} checked{% endunless %}><span class="label-text">Yes</span></label></div>
+            <div class="radio"><label><input type="radio" name="pgp-upload-public" value="False"{% if pguPublicNo %} checked{% endif %}><span class="label-text">No, internal use only</span></label></div>
+        </fieldset>
         <p class="pgp-upload__error pgp-upload__hidden" role="alert"></p>
         <div class="pgp-upload__actions">
             <button type="button" class="btn btn-primary pgp-upload__save"><span class="pgp-upload__spinner" aria-hidden="true"></span><span class="pgp-upload__save-text">Save details</span></button>
