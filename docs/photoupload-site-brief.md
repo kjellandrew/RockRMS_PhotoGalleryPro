@@ -9,8 +9,8 @@ theme.
 
 `{[ photoupload ]}` is a three-step upload page for the church's photo library:
 
-1. **Event:** "Which event are these photos from?" Two buttons: **No event** (primary)
-   and **From a special event…**, which opens a search of event occurrences from the
+1. **Event:** "Do you want to link these photos to an event?" Two buttons: **Yes, choose event**
+   (primary) and **No event**. Yes opens a search of event occurrences from the
    last 90 days and the next 7. Nothing is listed until they type 2 letters. Events are meant for camp or a retreat; weekly
    gatherings use a keyword instead.
 2. **Upload:** they drag photos or whole folders onto the page, or use **Choose photos**

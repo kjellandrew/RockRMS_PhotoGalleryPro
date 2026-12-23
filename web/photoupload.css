@@ -22,7 +22,7 @@
  *     .is-adding-more (Add more photos showed the zone again)
  *   .pgp-upload__step--event | --upload | --details | --done
  *   .pgp-upload__heading, __message, __actions, __chosen
- *   Step 1: .pgp-upload__event-choice (No event / From a special event…), __no-event, __pick-event,
+ *   Step 1: .pgp-upload__event-choice (Yes, choose event / No event), __no-event, __pick-event,
  *     __event-picker (opened: .pgp-upload.is-picking-event), __event-note (with Rock's help-block),
  *     __events, __event (.is-selected), __event-name, __event-meta, __event-back
  *   .pgp-upload__zone (.is-dragover), __icon, __zone-text, __pick, __hint

@@ -107,9 +107,13 @@
         var pickButton = q('.pgp-upload__pick-event');
         var eventChoice = q('.pgp-upload__event-choice');
 
-        /* "From a special event…" swaps the two buttons for the event list; Back swaps them back */
+        /* "Yes, choose event" swaps the two buttons for the event list (and the question for
+           "Which event…"); Back swaps them back */
+        var eventHeading = q('#pgp-upload-event-title');
+        var askText = eventHeading ? eventHeading.textContent : '';
         function showPicker(open) {
             if (!picker) { return; }
+            if (eventHeading) { eventHeading.textContent = open ? (eventHeading.getAttribute('data-picking-text') || askText) : askText; }
             picker.classList.toggle('pgp-upload__hidden', !open);
             eventChoice.classList.toggle('pgp-upload__hidden', open);
             root.classList.toggle('is-picking-event', open);

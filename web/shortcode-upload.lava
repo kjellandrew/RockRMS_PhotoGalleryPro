@@ -4,7 +4,7 @@
     Styles: photoupload.css. Behaviour: photoupload.js.
 
     Three steps, one panel each (data-step on .pgp-upload says which is showing):
-      event    choose the event occurrence the photos are from, or No event
+      event    link the photos to an event occurrence (Yes, choose event) or not (No event)
       upload   drag and drop photos or folders, or choose them; one at a time, with progress
       details  keywords, audience, public and photographer for everything just uploaded
       done     how many were added; Upload more starts again
@@ -147,13 +147,16 @@ ORDER BY p.LastName, First;
 
     {%- comment -%} Step 1: event {%- endcomment -%}
     <section class="pgp-upload__step pgp-upload__step--event" data-step-panel="event" aria-labelledby="pgp-upload-event-title">
-        <h3 class="pgp-upload__heading" id="pgp-upload-event-title">Which event are these photos from?</h3>
+        {%- comment -%} The question while choosing; the script swaps in data-picking-text once the event search is open {%- endcomment -%}
+        <h3 class="pgp-upload__heading" id="pgp-upload-event-title" data-picking-text="Which event are these photos from?">Do you want to link these photos to an event?</h3>
         {%- assign pguEventCount = pguEvents | Size -%}
-        {%- comment -%} No event is the default; an event list only opens on request {%- endcomment -%}
+        {%- comment -%} The event list only opens on request; with no events to offer, No event is the only (primary) button {%- endcomment -%}
         <div class="pgp-upload__actions pgp-upload__event-choice">
-            <button type="button" class="btn btn-primary pgp-upload__no-event">No event</button>
             {%- if pguEventCount > 0 -%}
-            <button type="button" class="btn btn-default pgp-upload__pick-event" aria-expanded="false" aria-controls="pgp-upload-event-picker">From a special event&hellip;</button>
+            <button type="button" class="btn btn-primary pgp-upload__pick-event" aria-expanded="false" aria-controls="pgp-upload-event-picker">Yes, choose event</button>
+            <button type="button" class="btn btn-default pgp-upload__no-event">No event</button>
+            {%- else -%}
+            <button type="button" class="btn btn-primary pgp-upload__no-event">No event</button>
             {%- endif -%}
         </div>
         {%- if pguEventCount > 0 -%}
