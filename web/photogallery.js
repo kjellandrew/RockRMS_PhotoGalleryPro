@@ -20,9 +20,9 @@
  * with {photo} (the thumbnail Guid) and {size} (large or medium); window.pgpGallery.init
  * starts it once the photos are in data-photos.
  *
- * Download: a round icon on each tile and on the stage. Photos over 1920 px open a small
- * menu (data-pg-sizes): Large (the image as it is, up to 3840 px) and Medium (1920 px);
- * smaller photos download at once. Without a template Large is GetFile.ashx and Medium
+ * Download: a round icon on each tile and on the stage. It opens a small menu
+ * (data-pg-sizes) with each size and its pixels: Large (the image as it is, up to
+ * 3840 px) and Medium (1920 px); a photo 1920 px or smaller has one entry, Download. Without a template Large is GetFile.ashx and Medium
  * GetImage.ashx at 1920 px.
  */
 (function () {
@@ -241,7 +241,8 @@
                 dl.className = 'pgp-gallery__download';
                 dl.setAttribute('data-pg-dl', i);
                 dl.setAttribute('aria-label', 'Download photo: ' + label(p));
-                if (sizesOf(p).length > 1) { dl.setAttribute('aria-haspopup', 'menu'); dl.setAttribute('aria-expanded', 'false'); }
+                dl.setAttribute('aria-haspopup', 'menu');
+                dl.setAttribute('aria-expanded', 'false');
                 dl.innerHTML = DOWNLOAD_ICON;
                 fig.appendChild(dl);
             }
@@ -316,10 +317,7 @@
                 li.appendChild(b); stageTags.appendChild(li);
             });
             closeSizes(false);
-            if (stageDl) {
-                if (sizesOf(p).length > 1) { stageDl.setAttribute('aria-haspopup', 'menu'); stageDl.setAttribute('aria-expanded', 'false'); }
-                else { stageDl.removeAttribute('aria-haspopup'); stageDl.removeAttribute('aria-expanded'); }
-            }
+            if (stageDl) { stageDl.setAttribute('aria-haspopup', 'menu'); stageDl.setAttribute('aria-expanded', 'false'); }
             stepPrev.disabled = current === 0;
             stepNext.disabled = current >= list.length - 1;
             /* The next photo, fetched ahead */
@@ -377,7 +375,7 @@
             var b = e.target.closest('[data-view]');
             if (b && b.getAttribute('data-view') !== view) { setView(b.getAttribute('data-view')); }
         });
-        /* Download: one size downloads at once; more open the size menu by the button */
+        /* Download: the size menu by the button, even for one size (it shows the pixels) */
         var menuFor = null;
         function closeSizes(focusBack) {
             if (!sizesMenu || sizesMenu.hidden) { return; }
@@ -391,7 +389,7 @@
         function download(p, button) {
             if (!p) { return; }
             var sizes = sizesOf(p);
-            if (sizes.length === 1 || !sizesMenu) {
+            if (!sizesMenu) {
                 var a = document.createElement('a');
                 a.href = sizeUrl(p, 'large'); a.setAttribute('download', downloadName(p, 'large'));
                 document.body.appendChild(a); a.click(); a.remove();

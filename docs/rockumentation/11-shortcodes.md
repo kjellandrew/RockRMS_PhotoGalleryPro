@@ -41,7 +41,7 @@ If a keyword is merged into another on the setup page, change any shortcode that
 
 ### A whole gallery
 
-`{[ photogallery ]}` puts a browsable gallery on a public page, with search, a star filter and downloads. The download icon on each photo offers **Large** (up to 3840 px, never the original) and **Medium** (1920 px); a photo 1920 px or smaller just downloads. Put it in a full-width area of the page, one per page.
+`{[ photogallery ]}` puts a browsable gallery on a public page, with search, a star filter and downloads. The download icon on each photo opens a menu of sizes with their pixels: **Large** (up to 3840 px, never the original) and **Medium** (1920 px); a photo 1920 px or smaller has one entry, **Download**. Put it in a full-width area of the page, one per page.
 
 - `view`: the layout it opens in: `bento` (the default), `grid` or `filmstrip`.
 - `theme`: `dark` (the default) or `light`.
