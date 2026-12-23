@@ -3,8 +3,7 @@
     (shortcode-gallery.lava) and photoshare (shortcode-share.lava). Uses the caller's
     variables: pgTheme, pgClass, pgView, pgDownload, photoJson, photoCount, pgShowTitle,
     pgTitle, pgId; photoshare also sets pgManual (started by photoshare.js once the
-    photos are in), pgDownloadUrl (a template with {photo} and {size}), pgShareSizes
-    (Large and Medium buttons on the stage instead of one Download) and pgSimple (no
+    photos are in), pgDownloadUrl (a template with {photo} and {size}) and pgSimple (no
     search, rating filter, keyword chips or bento layout: grid and filmstrip only, and
     the grid keeps each photo's shape: class pgp-gallery--natural).
 {%- endcomment -%}
@@ -58,6 +57,12 @@
         <button type="button" class="pgp-gallery__step pgp-gallery__step--next" data-pg-step="1" aria-label="Next photo">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
         </button>
+        {%- comment -%} Download: an icon on the photo; it opens a menu of sizes (data-pg-sizes) {%- endcomment -%}
+        {%- if pgDownload %}
+        <button type="button" class="pgp-gallery__download pgp-gallery__download--stage" data-pg-stage-dl aria-label="Download this photo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        </button>
+        {%- endif %}
       </div>
       <div class="pgp-gallery__caption">
         <div class="pgp-gallery__caption-text">
@@ -65,22 +70,6 @@
           <p class="pgp-gallery__credit" data-pg-credit></p>
           <ul class="pgp-gallery__tags" data-pg-stage-tags aria-label="Keywords"></ul>
         </div>
-        {%- if pgDownload and pgShareSizes %}
-        <div class="pgp-gallery__stage-downloads">
-          <a class="btn btn-primary btn-sm pgp-gallery__stage-download" href="#" download data-pg-stage-download data-size="large" title="Large: up to 3840 px">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-            Large
-          </a>
-          <a class="btn btn-default btn-sm pgp-gallery__stage-download pgp-gallery__stage-download--medium" href="#" download data-pg-stage-download data-size="medium" title="Medium: 1920 px">
-            Medium
-          </a>
-        </div>
-        {%- elsif pgDownload %}
-        <a class="btn btn-primary btn-sm pgp-gallery__stage-download" href="#" download data-pg-stage-download>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          Download
-        </a>
-        {%- endif %}
       </div>
     </div>
 
@@ -93,4 +82,7 @@
     </div>
     <noscript><p class="pgp-gallery__empty">The gallery needs JavaScript turned on.</p></noscript>
   </div>
+  {%- if pgDownload %}
+  <div class="pgp-gallery__sizes" role="menu" aria-label="Download size" data-pg-sizes hidden></div>
+  {%- endif %}
 </section>

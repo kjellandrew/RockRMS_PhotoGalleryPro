@@ -111,7 +111,6 @@ ORDER BY COALESCE(s.EffectiveStartDate, o.NextStartDateTime) DESC, ei.Name;
 {%- assign photoJson = '[]' -%}
 {%- assign photoCount = 0 -%}
 {%- assign pgManual = true -%}
-{%- assign pgShareSizes = true -%}
 {%- assign pgSimple = true -%}
 {%- assign pgDownloadUrl = '/api/dev_uplands/PhotoGalleryPro/Share/Download?event={event}&photo={photo}&size={size}' -%}
 {%- assign psTitle = title | Trim | Default:CurrentPage.PageTitle | Default:'Event photos' -%}

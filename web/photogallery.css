@@ -13,7 +13,8 @@
  *   --pgp-gallery-muted    secondary text                --pgp-gallery-line    control borders
  *   --pgp-gallery-control  control backgrounds           --pgp-gallery-tile    tile placeholder
  *   --pgp-gallery-gap      space between tiles           --pgp-gallery-radius  tile corners (6px)
- *   --pgp-accent           focus rings, active thumbnail, tag tint (#4f8cff)
+ *   --pgp-accent           hovers, focus rings, active thumbnail, tag tint
+ *                          (Rock's --color-primary, else #4f8cff)
  *   --pgp-accent-text      text on the accent (#fff)
  *   --pgp-scroll-offset    room left for a fixed site header when it scrolls to the stage (80px)
  *   --pgp-gallery-row      row height of the natural grid (photoshare): 220px, 120px on phones
@@ -68,7 +69,7 @@
   appearance: none;
   cursor: pointer;
 }
-.pgp-gallery__rating select:focus-visible { outline: 0; border-color: var(--pgp-accent, #4f8cff); }
+.pgp-gallery__rating select:focus-visible { outline: 0; border-color: var(--pgp-accent, var(--color-primary, #4f8cff)); }
 .pgp-gallery__rating option { color: #1d1f21; background: #fff; }
 
 /* Layout buttons */
@@ -84,7 +85,7 @@
 .pgp-gallery__view:hover { color: var(--pgp-gallery-color); }
 .pgp-gallery__view[aria-pressed="true"] { color: var(--pgp-gallery-bg); }
 .pgp-gallery--site .pgp-gallery__view[aria-pressed="true"] { color: var(--pgp-accent-text, #fff); }
-.pgp-gallery__view:focus-visible { outline: 2px solid var(--pgp-accent, #4f8cff); outline-offset: 2px; }
+.pgp-gallery__view:focus-visible { outline: 2px solid var(--pgp-accent, var(--color-primary, #4f8cff)); outline-offset: 2px; }
 
 /* Tiles: no theme figure margin */
 .pgp-gallery__tile { margin: 0; }
@@ -96,7 +97,7 @@
   background: none;
   cursor: zoom-in;
 }
-.pgp-gallery__open:focus-visible { outline: 3px solid var(--pgp-accent, #4f8cff); outline-offset: -3px; }
+.pgp-gallery__open:focus-visible { outline: 3px solid var(--pgp-accent, var(--color-primary, #4f8cff)); outline-offset: -3px; }
 [data-view="filmstrip"] .pgp-gallery__open { cursor: pointer; }
 
 /* The blurred copy and the photo, stacked, both covering the tile */
@@ -118,7 +119,8 @@
 .pgp-gallery__frame .pgp-gallery__img { object-fit: contain; }
 .pgp-gallery__frame .pgp-gallery__lqip { opacity: 0.5; }
 
-/* Download: a round button at the bottom right, shown on hover / focus (always on touch screens) */
+/* Download: a round button at the bottom right of a tile (shown on hover / focus, always on
+   touch screens) and of the stage photo (always). It opens the size menu below. */
 .pgp-gallery__download {
   position: absolute; right: 0.5rem; bottom: 0.5rem;
   display: grid; place-items: center;
@@ -130,13 +132,34 @@
   transition: background 0.2s ease-out, opacity 0.2s ease-out;
 }
 .pgp-gallery__download:is(:link, :visited, :hover, :focus) { color: #fff; text-decoration: none; }
-.pgp-gallery__download:hover { background: var(--pgp-accent, #4f8cff); color: var(--pgp-accent-text, #fff); }
-.pgp-gallery__download:focus-visible { outline: 3px solid var(--pgp-accent, #4f8cff); outline-offset: 2px; }
+.pgp-gallery__download:hover { background: var(--pgp-accent, var(--color-primary, #4f8cff)); color: var(--pgp-accent-text, #fff); }
+.pgp-gallery__download:focus-visible { outline: 3px solid var(--pgp-accent, var(--color-primary, #4f8cff)); outline-offset: 2px; }
 @media (hover: hover) {
   .pgp-gallery__download { opacity: 0; }
-  .pgp-gallery__tile:is(:hover, :focus-within) .pgp-gallery__download { opacity: 1; }
+  .pgp-gallery__tile:is(:hover, :focus-within) .pgp-gallery__download,
+  .pgp-gallery__download[aria-expanded="true"] { opacity: 1; }
 }
-[data-view="filmstrip"] .pgp-gallery__download { display: none; }   /* the stage has it */
+[data-view="filmstrip"] .pgp-gallery__tile .pgp-gallery__download { display: none; }   /* the stage has it */
+.pgp-gallery__frame .pgp-gallery__download { right: 0.75rem; bottom: 0.75rem; z-index: 2; width: 44px; height: 44px; opacity: 1; }
+.pgp-gallery__download[aria-expanded="true"] { background: var(--pgp-accent, var(--color-primary, #4f8cff)); color: var(--pgp-accent-text, #fff); }
+
+/* Size menu: dark glass like the button, by the button that opened it */
+.pgp-gallery__sizes {
+  position: fixed; z-index: 1050;
+  display: grid; min-width: 12rem; padding: 0.375rem;
+  border-radius: 10px;
+  background: rgb(20 20 20 / 0.92);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+}
+.pgp-gallery__size {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
+  padding: 0.5rem 0.75rem; border-radius: 6px;
+  font-size: 0.9375rem; line-height: 1.3;
+}
+.pgp-gallery__size:is(:link, :visited, :hover, :focus) { color: #fff; text-decoration: none; }
+.pgp-gallery__size small { font-size: 0.8125rem; opacity: 0.7; }
+.pgp-gallery__size:is(:hover, :focus-visible) { background: var(--pgp-accent, var(--color-primary, #4f8cff)); color: var(--pgp-accent-text, #fff); outline: 0; }
 
 /* Stage arrows */
 .pgp-gallery__step {
@@ -152,8 +175,8 @@
 }
 .pgp-gallery__step--prev { left: 0.75rem; }
 .pgp-gallery__step--next { right: 0.75rem; }
-.pgp-gallery__step:hover { background: var(--pgp-accent, #4f8cff); color: var(--pgp-accent-text, #fff); }
-.pgp-gallery__step:focus-visible { outline: 3px solid var(--pgp-accent, #4f8cff); outline-offset: 2px; }
+.pgp-gallery__step:hover { background: var(--pgp-accent, var(--color-primary, #4f8cff)); color: var(--pgp-accent-text, #fff); }
+.pgp-gallery__step:focus-visible { outline: 3px solid var(--pgp-accent, var(--color-primary, #4f8cff)); outline-offset: 2px; }
 .pgp-gallery__step:disabled { opacity: 0.3; pointer-events: none; }
 
 /* Caption text and tags */
@@ -167,16 +190,16 @@
 /* Each tag searches for itself */
 .pgp-gallery__tag {
   padding: 0.25rem 0.7rem;
-  border: 1px solid color-mix(in srgb, var(--pgp-accent, #4f8cff) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pgp-accent, var(--color-primary, #4f8cff)) 40%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--pgp-accent, #4f8cff) 14%, transparent);
+  background: color-mix(in srgb, var(--pgp-accent, var(--color-primary, #4f8cff)) 14%, transparent);
   color: var(--pgp-gallery-color);
   font: inherit; font-size: 0.75rem; font-weight: 600;
   cursor: pointer;
   transition: background 0.2s ease-out;
 }
-.pgp-gallery__tag:hover { background: color-mix(in srgb, var(--pgp-accent, #4f8cff) 30%, transparent); }
-.pgp-gallery__tag:focus-visible { outline: 2px solid var(--pgp-accent, #4f8cff); outline-offset: 2px; }
+.pgp-gallery__tag:hover { background: color-mix(in srgb, var(--pgp-accent, var(--color-primary, #4f8cff)) 30%, transparent); }
+.pgp-gallery__tag:focus-visible { outline: 2px solid var(--pgp-accent, var(--color-primary, #4f8cff)); outline-offset: 2px; }
 
 .pgp-gallery__empty p { margin: 0; font-size: 1.125rem; }
 
@@ -258,7 +281,7 @@
     color: var(--pgp-gallery-muted);
     transition: border-color 0.2s ease-out, box-shadow 0.2s ease-out;
   }
-  .pgp-gallery__search:focus-within { border-color: var(--pgp-accent, #4f8cff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pgp-accent, #4f8cff) 35%, transparent); }
+  .pgp-gallery__search:focus-within { border-color: var(--pgp-accent, var(--color-primary, #4f8cff)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pgp-accent, var(--color-primary, #4f8cff)) 35%, transparent); }
   .pgp-gallery__search svg { flex: 0 0 auto; }
 
   /* Rating: a pill select with its own chevron */
@@ -417,9 +440,6 @@
     padding-top: 1rem;
   }
   .pgp-gallery__caption-text { flex: 1 1 20rem; min-width: 0; }
-  .pgp-gallery__stage-download { display: inline-flex; align-items: center; gap: 0.5rem; flex: 0 0 auto; }
-  /* photoshare: Large and Medium side by side */
-  .pgp-gallery__stage-downloads { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; flex: 0 0 auto; }
 
   [data-view="filmstrip"] .pgp-gallery__items {
     display: flex;
@@ -442,7 +462,7 @@
   [data-view="filmstrip"] .pgp-gallery__tile.is-active .pgp-gallery__open::after {
     content: ""; position: absolute; inset: 0;
     border-radius: inherit;
-    box-shadow: inset 0 0 0 3px var(--pgp-accent, #4f8cff);
+    box-shadow: inset 0 0 0 3px var(--pgp-accent, var(--color-primary, #4f8cff));
   }
   [data-view="filmstrip"] .pgp-gallery__items > .pgp-gallery__more { flex: 0 0 auto; align-items: center; padding: 0 1.5rem; }
   /* Natural (photoshare): every thumbnail the same height, as wide as its photo's shape */
@@ -462,4 +482,3 @@
 }
 
 /* Guard (outside the layer): the theme can't show a hidden Medium button */
-.pgp-gallery .pgp-gallery__stage-download[hidden] { display: none !important; }

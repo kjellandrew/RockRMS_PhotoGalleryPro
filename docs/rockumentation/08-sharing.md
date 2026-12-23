@@ -24,7 +24,7 @@ If there's no link, an administrator needs to set the shared photos page first (
 
 ### What guests see
 
-The page lists the shared events as cards (not unlisted ones). A guest picks the event, types the password if there is one, and sees every photo from the event, with the cover photo first. They can switch between **Grid** and **Filmstrip**, and download a photo as **Large** (up to 3840 px) or **Medium** (1920 px). Downloads are logged.
+The page lists the shared events as cards (not unlisted ones). A guest picks the event, types the password if there is one, and sees every photo from the event, with the cover photo first. They can switch between **Grid** and **Filmstrip**, and download a photo with the download icon on it, as **Large** (up to 3840 px) or **Medium** (1920 px). Downloads are logged.
 
 ![A guest picks the event, enters the password and sees the photos]({{img:share-guest}})
 

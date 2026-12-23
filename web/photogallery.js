@@ -18,8 +18,12 @@
  * photoshare (shortcode-share.lava, photoshare.js) reuses this for a shared event: its
  * section has data-pg-manual (not started on load) and data-download-url, a template
  * with {photo} (the thumbnail Guid) and {size} (large or medium); window.pgpGallery.init
- * starts it once the photos are in data-photos. Stage download links with data-size get
- * that size; the Medium one hides when the photo is 1920 px or smaller.
+ * starts it once the photos are in data-photos.
+ *
+ * Download: a round icon on each tile and on the stage. Photos over 1920 px open a small
+ * menu (data-pg-sizes): Large (the image as it is, up to 3840 px) and Medium (1920 px);
+ * smaller photos download at once. Without a template Large is GetFile.ashx and Medium
+ * GetImage.ashx at 1920 px.
  */
 (function () {
     'use strict';
@@ -65,7 +69,8 @@
         var stageDesc = gallery.querySelector('[data-pg-desc]');
         var stageTags = gallery.querySelector('[data-pg-stage-tags]');
         var stageCredit = gallery.querySelector('[data-pg-credit]');
-        var stageDownloads = gallery.querySelectorAll('[data-pg-stage-download]');
+        var stageDl = gallery.querySelector('[data-pg-stage-dl]');
+        var sizesMenu = gallery.querySelector('[data-pg-sizes]');
         var stepPrev = gallery.querySelector('[data-pg-step="-1"]');
         var stepNext = gallery.querySelector('[data-pg-step="1"]');
         items.appendChild(more);   // the marker sits at the end of the list (sideways in the filmstrip)
@@ -87,6 +92,21 @@
         function downloadUrl(p, size) {
             if (!downloadTemplate) { return '/GetFile.ashx?guid=' + p.image; }
             return downloadTemplate.replace('{photo}', encodeURIComponent(p.thumb)).replace('{size}', size || 'large');
+        }
+        function sizeUrl(p, size) {
+            if (downloadTemplate || size !== 'medium') { return downloadUrl(p, size); }
+            return '/GetImage.ashx?guid=' + p.image + '&w=1920&h=1920&mode=max&v=' + p.v;
+        }
+        /* The sizes a photo can be downloaded at, with their pixel sizes */
+        function sizesOf(p) {
+            var edge = Math.max(p.w, p.h);
+            function dims(max) {
+                if (!edge) { return ''; }
+                var k = edge > max ? max / edge : 1;
+                return Math.round(p.w * k) + ' × ' + Math.round(p.h * k) + ' px';
+            }
+            if (edge <= 1920) { return [{ size: 'large', name: 'Download', dims: dims(edge) }]; }
+            return [{ size: 'large', name: 'Large', dims: dims(edge) }, { size: 'medium', name: 'Medium', dims: dims(1920) }];
         }
         function downloadName(p, size) {
             if (size !== 'medium') { return p.file; }
@@ -216,11 +236,12 @@
             fig.appendChild(open);
 
             if (canDownload) {
-                var dl = document.createElement('a');
+                var dl = document.createElement('button');
+                dl.type = 'button';
                 dl.className = 'pgp-gallery__download';
-                dl.href = downloadUrl(p);
-                dl.setAttribute('download', p.file);
+                dl.setAttribute('data-pg-dl', i);
                 dl.setAttribute('aria-label', 'Download photo: ' + label(p));
+                if (sizesOf(p).length > 1) { dl.setAttribute('aria-haspopup', 'menu'); dl.setAttribute('aria-expanded', 'false'); }
                 dl.innerHTML = DOWNLOAD_ICON;
                 fig.appendChild(dl);
             }
@@ -294,12 +315,11 @@
                 b.setAttribute('aria-label', 'Search for ' + n);
                 li.appendChild(b); stageTags.appendChild(li);
             });
-            Array.prototype.forEach.call(stageDownloads, function (a) {
-                var size = a.getAttribute('data-size') || '';
-                a.href = downloadUrl(p, size);
-                a.setAttribute('download', downloadName(p, size));
-                a.hidden = size === 'medium' && Math.max(p.w, p.h) <= 1920;
-            });
+            closeSizes(false);
+            if (stageDl) {
+                if (sizesOf(p).length > 1) { stageDl.setAttribute('aria-haspopup', 'menu'); stageDl.setAttribute('aria-expanded', 'false'); }
+                else { stageDl.removeAttribute('aria-haspopup'); stageDl.removeAttribute('aria-expanded'); }
+            }
             stepPrev.disabled = current === 0;
             stepNext.disabled = current >= list.length - 1;
             /* The next photo, fetched ahead */
@@ -357,7 +377,77 @@
             var b = e.target.closest('[data-view]');
             if (b && b.getAttribute('data-view') !== view) { setView(b.getAttribute('data-view')); }
         });
+        /* Download: one size downloads at once; more open the size menu by the button */
+        var menuFor = null;
+        function closeSizes(focusBack) {
+            if (!sizesMenu || sizesMenu.hidden) { return; }
+            sizesMenu.hidden = true;
+            if (menuFor) {
+                menuFor.setAttribute('aria-expanded', 'false');
+                if (focusBack) { menuFor.focus(); }
+            }
+            menuFor = null;
+        }
+        function download(p, button) {
+            if (!p) { return; }
+            var sizes = sizesOf(p);
+            if (sizes.length === 1 || !sizesMenu) {
+                var a = document.createElement('a');
+                a.href = sizeUrl(p, 'large'); a.setAttribute('download', downloadName(p, 'large'));
+                document.body.appendChild(a); a.click(); a.remove();
+                return;
+            }
+            if (menuFor === button) { closeSizes(true); return; }
+            closeSizes(false);
+            sizesMenu.textContent = '';
+            sizes.forEach(function (s) {
+                var item = document.createElement('a');
+                item.className = 'pgp-gallery__size';
+                item.setAttribute('role', 'menuitem');
+                item.href = sizeUrl(p, s.size);
+                item.setAttribute('download', downloadName(p, s.size));
+                var name = document.createElement('span'); name.textContent = s.name;
+                var dims = document.createElement('small'); dims.textContent = s.dims;
+                item.appendChild(name); item.appendChild(dims);
+                sizesMenu.appendChild(item);
+            });
+            sizesMenu.hidden = false;
+            menuFor = button;
+            button.setAttribute('aria-expanded', 'true');
+            /* Above the button, right edges lined up; below it when there's no room */
+            var r = button.getBoundingClientRect(), m = sizesMenu.getBoundingClientRect();
+            var top = r.top - m.height - 8;
+            if (top < 8) { top = r.bottom + 8; }
+            var left = Math.min(Math.max(8, r.right - m.width), window.innerWidth - m.width - 8);
+            sizesMenu.style.top = top + 'px';
+            sizesMenu.style.left = left + 'px';
+            sizesMenu.querySelector('a').focus();
+        }
+        if (sizesMenu) {
+            sizesMenu.addEventListener('click', function (e) {
+                if (e.target.closest('a')) { setTimeout(function () { closeSizes(true); }, 0); }
+            });
+            sizesMenu.addEventListener('keydown', function (e) {
+                var links = Array.prototype.slice.call(sizesMenu.querySelectorAll('a'));
+                var at = links.indexOf(document.activeElement);
+                if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeSizes(true); }
+                else if (e.key === 'ArrowDown') { e.preventDefault(); links[(at + 1) % links.length].focus(); }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); links[(at - 1 + links.length) % links.length].focus(); }
+                else { return; }
+                e.stopPropagation();
+            });
+            document.addEventListener('pointerdown', function (e) {
+                if (menuFor && !sizesMenu.contains(e.target) && !menuFor.contains(e.target)) { closeSizes(false); }
+            });
+            window.addEventListener('scroll', function () { closeSizes(false); }, { passive: true });
+            window.addEventListener('resize', function () { closeSizes(false); });
+            items.addEventListener('scroll', function () { closeSizes(false); }, { passive: true });
+        }
+        if (stageDl) { stageDl.addEventListener('click', function () { download(list[current], stageDl); }); }
+
         items.addEventListener('click', function (e) {
+            var d = e.target.closest('[data-pg-dl]');
+            if (d) { download(list[parseInt(d.getAttribute('data-pg-dl'), 10)], d); return; }
             var b = e.target.closest('[data-pg-index]');
             if (!b) { return; }
             var i = parseInt(b.getAttribute('data-pg-index'), 10);
